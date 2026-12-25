@@ -143,7 +143,9 @@ final class Signatures {
 
     /**
      * A public key (SPKI) is SEQUENCE { SEQUENCE, BIT STRING }. A private key (PKCS#8) is
-     * SEQUENCE { INTEGER, SEQUENCE, OCTET STRING, ... }.
+     * SEQUENCE { INTEGER, SEQUENCE, OCTET STRING, ... }. The older RSA forms (PKCS#1) begin
+     * SEQUENCE { INTEGER, INTEGER }, and a certificate is SEQUENCE { SEQUENCE, SEQUENCE, BIT
+     * STRING }.
      */
     private static boolean isKeyStructure(byte[] der) {
         int[] outer = element(der, 0, der.length);
@@ -160,7 +162,10 @@ final class Signatures {
             at = inner[2];
         }
         String found = tags.toString();
-        return found.equals("30.03.") || found.startsWith("02.30.04.");
+        return found.equals("30.03.")
+                || found.equals("30.30.03.")
+                || found.startsWith("02.30.04.")
+                || found.startsWith("02.02.");
     }
 
     /** The tag, start and end of the DER element at {@code at}, or null. */
