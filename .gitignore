@@ -1,5 +1,6 @@
 target/
 keys/
+.tiru/
 tiru.json
 .DS_Store
 *.log

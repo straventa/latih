@@ -23,9 +23,9 @@ fn openssl(args: &[&str], input: &[u8]) -> Vec<u8> {
 }
 
 /// A fresh key pair as PEM, so that no key is stored in the repository.
-fn key_pair() -> (String, String) {
-    let bits = "rsa_keygen_bits:2048";
-    let private = openssl(&["genpkey", "-algorithm", "RSA", "-pkeyopt", bits], b"");
+fn key_pair(bits: u32) -> (String, String) {
+    let bits = format!("rsa_keygen_bits:{bits}");
+    let private = openssl(&["genpkey", "-algorithm", "RSA", "-pkeyopt", &bits], b"");
     let public = openssl(&["pkey", "-pubout"], &private);
     let text = |bytes| String::from_utf8(bytes).unwrap();
     (text(private), text(public))
@@ -76,7 +76,7 @@ fn empty_body_is_hashed_as_an_empty_string() {
 
 #[test]
 fn rsa_agrees_with_openssl() {
-    let (private, public) = key_pair();
+    let (private, public) = key_pair(2048);
     let dir = std::env::temp_dir().join(format!("tiru-core-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let key_file = dir.join("key.pem");
@@ -98,10 +98,36 @@ fn rsa_agrees_with_openssl() {
 fn hmac_agrees_with_openssl() {
     let raw = openssl(&["dgst", "-sha512", "-hmac", "secret", "-binary"], b"text");
     let theirs = String::from_utf8(openssl(&["base64", "-A"], &raw)).unwrap();
-    assert_eq!(sign_hmac("secret", "text"), theirs);
-    assert!(verify_hmac("secret", "text", &theirs));
-    assert!(!verify_hmac("other", "text", &theirs));
-    assert!(!verify_hmac("secret", "text", ""));
+    assert_eq!(sign_hmac("secret", "text").unwrap(), theirs);
+    assert!(verify_hmac("secret", "text", &theirs).unwrap());
+    assert!(!verify_hmac("other", "text", &theirs).unwrap());
+    assert!(!verify_hmac("secret", "text", "").unwrap());
+}
+
+#[test]
+fn unsafe_keys_and_secrets_are_refused() {
+    let (short, short_public) = key_pair(1024);
+    let signature = sign_rsa(&short, "x").unwrap();
+    let verified = verify_rsa(&short_public, "x", &signature);
+    assert_eq!(verified, Err(KeyError::TooShort));
+
+    for secret in ["", " \n"] {
+        assert_eq!(sign_hmac(secret, "x"), Err(KeyError::BlankSecret));
+        assert_eq!(verify_hmac(secret, "x", ""), Err(KeyError::BlankSecret));
+    }
+    let as_secret = verify_hmac(&short_public, "x", "");
+    assert_eq!(as_secret, Err(KeyError::SecretIsPem));
+}
+
+#[test]
+fn debug_output_hides_the_token_and_the_body() {
+    let signed = Signed::Symmetric {
+        request: request("/v1.0/x"),
+        access_token: "tok-123",
+    };
+    let shown = format!("{signed:?}");
+    assert!(shown.contains("/v1.0/x"));
+    assert!(!shown.contains("tok-123") && !shown.contains("Kopi"));
 }
 
 #[test]
@@ -152,8 +178,10 @@ fn explains_each_known_mistake() {
         ),
     ];
     for (signed, wrong, mistake) in cases {
-        let signature = sign_hmac("secret", &wrong);
-        let found = explain(&signed, TS, |s| verify_hmac("secret", s, &signature));
+        let signature = sign_hmac("secret", &wrong).unwrap();
+        let found = explain(&signed, TS, |s| {
+            verify_hmac("secret", s, &signature).unwrap()
+        });
         assert_eq!(found, Some(mistake));
     }
 }
@@ -163,8 +191,10 @@ fn a_wrong_secret_is_not_blamed_on_the_string() {
     let signed = Signed::Asymmetric {
         request: request("/v1.0/x"),
     };
-    let signature = sign_hmac("other", &signed.string_to_sign(TS).unwrap());
-    let found = explain(&signed, TS, |s| verify_hmac("secret", s, &signature));
+    let signature = sign_hmac("other", &signed.string_to_sign(TS).unwrap()).unwrap();
+    let found = explain(&signed, TS, |s| {
+        verify_hmac("secret", s, &signature).unwrap()
+    });
     assert_eq!(found, None);
 }
 

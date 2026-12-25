@@ -13,9 +13,11 @@ pub use minify::{minify, UnterminatedString};
 pub use sign::{sign_hmac, sign_rsa, verify_hmac, verify_rsa, KeyError};
 
 use sha2::{Digest, Sha256};
+use std::fmt;
 
-/// What a signature covers.
-#[derive(Clone, Copy, Debug)]
+/// What a signature covers. `Debug` hides the access token and the body, so
+/// that neither ends up in a log.
+#[derive(Clone, Copy)]
 pub enum Signed<'a> {
     /// The access token request (RSA).
     Token { client_id: &'a str },
@@ -29,12 +31,42 @@ pub enum Signed<'a> {
 }
 
 /// The signed parts of a transaction request.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct Request<'a> {
     pub method: &'a str,
     /// Relative URL with its query, for example `/v1.0/qr/qr-mpm-query`.
     pub path: &'a str,
     pub body: &'a [u8],
+}
+
+impl fmt::Debug for Signed<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Signed::Token { client_id } => f
+                .debug_struct("Token")
+                .field("client_id", client_id)
+                .finish(),
+            Signed::Symmetric { request, .. } => f
+                .debug_struct("Symmetric")
+                .field("request", request)
+                .field("access_token", &"[hidden]")
+                .finish(),
+            Signed::Asymmetric { request } => f
+                .debug_struct("Asymmetric")
+                .field("request", request)
+                .finish(),
+        }
+    }
+}
+
+impl fmt::Debug for Request<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Request")
+            .field("method", &self.method)
+            .field("path", &self.path)
+            .field("body_bytes", &self.body.len())
+            .finish()
+    }
 }
 
 impl Signed<'_> {
