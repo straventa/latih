@@ -5,3 +5,6 @@ keys/
 latih.json
 .DS_Store
 *.log
+.tools/
+web/src/wasm/
+worker/src/wasm/

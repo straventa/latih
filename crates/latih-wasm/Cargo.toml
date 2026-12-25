@@ -1,0 +1,18 @@
+[package]
+name = "latih-wasm"
+description = "The Latih signature library and simulator for JavaScript."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+latih-core = { path = "../latih-core" }
+latih-sandbox = { path = "../latih-sandbox" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# `scripts/build-wasm.sh` installs the CLI of the version in Cargo.lock.
+wasm-bindgen = "=0.2.131"
