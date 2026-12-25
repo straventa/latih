@@ -3,6 +3,19 @@
 
 use std::fmt;
 
+/// The headers whose values are shown. Any other may hold a credential of the
+/// developer's own systems.
+const SHOWN: [&str; 8] = [
+    "Content-Type",
+    "X-TIMESTAMP",
+    "X-SIGNATURE",
+    "X-CLIENT-KEY",
+    "X-PARTNER-ID",
+    "X-EXTERNAL-ID",
+    "CHANNEL-ID",
+    "ORIGIN",
+];
+
 /// Headers in order. Names are matched without regard to case.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Headers(pub Vec<(String, String)>);
@@ -28,13 +41,13 @@ impl Headers {
         self.0.push((name.into(), value.into()));
     }
 
-    /// The headers with every `Authorization` value hidden.
+    /// The headers with every value hidden but those in `SHOWN`.
     pub(crate) fn redacted(&self) -> Vec<(String, String)> {
-        let hide = |name: &str| name.to_ascii_lowercase().starts_with("authorization");
+        let shown = |name: &str| SHOWN.iter().any(|s| s.eq_ignore_ascii_case(name));
         self.0
             .iter()
             .map(|(n, v)| {
-                let value = if hide(n) { "[hidden]" } else { v };
+                let value = if shown(n) { v } else { "[hidden]" };
                 (n.clone(), value.to_string())
             })
             .collect()

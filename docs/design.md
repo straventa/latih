@@ -27,6 +27,10 @@ spec/vectors.json       signature test cases for every language
 ```rust
 impl Sandbox {
     pub fn new(config: Config) -> Result<Sandbox, ConfigError>;
+    /// The settings in use.
+    pub fn config(&self) -> &Config;
+    /// Changes the settings and keeps the state.
+    pub fn set_config(&mut self, config: Config) -> Result<(), ConfigError>;
     /// A request from the developer's app to the provider.
     pub fn handle(&mut self, request: &Request, now: Millis) -> Response;
     /// An action from the screen, the command line or a test.
@@ -43,11 +47,17 @@ impl Sandbox {
 ```
 
 - `Sandbox` can be saved and loaded with serde. The hosted sandbox stores it that way.
-- `Config` holds the keys, a 32-byte seed, the callback address and the limits. Tokens and references come from HMAC(seed, counter): repeatable in a test, impossible to guess from outside.
-- The simulated clock is `now` plus an offset. `Command::AdvanceClock` changes the offset.
-- Every list has a maximum length and drops its oldest entry.
+- `set_config` is not a `Command`, so a screen cannot set keys by accident. It drops the app's access token.
+- `Config` holds the keys, a 32-byte seed, the callback address, the hosts an app may name as a callback address, the status of an accepted transfer and the limits. Tokens and references come from HMAC(seed, counter): repeatable in a test, impossible to guess from outside.
+- The simulated clock is `now` plus an offset. `Command::AdvanceClock` changes the offset, up to 10 years.
+- The real clock, not the simulated one, is used for what involves a real party: the timestamp of the token request to the app, the 60 seconds a call may stay unanswered, and the limits for each minute.
+- Every list has a maximum length and drops its oldest entry. Calls in flight also have a maximum: the rest wait.
+- Requests, commands and calls to the app are each limited for each minute. A forced delay is at most 60 seconds.
+- A product is told how every attempt at its notices ended, also when the notice was dropped, had no address or got no access token.
+- A request body is not kept, only its SHA-256 and the few fields that are sent back. A log entry keeps 2 KB of each text and 8 KB of headers, counted as JSON, and hides the value of every header it does not know.
+- `Limits::hosted()` keeps a full saved state under 2 MB, the most a Durable Object holds in one value. The default limits are for one computer and have no such bound. A test checks the hosted bound, and a new product must stay inside it.
 
-Each product is one module with its own routes, states and commands. Token handling, signature checks, `X-EXTERNAL-ID` rules, the request log and callback retries are written once and shared.
+Each product is one module with its own routes, states and commands. The rules that products with payments share (duplicate references, lookup by original ID, expiry, cancel and refunds) are in one module. Token handling, signature checks, `X-EXTERNAL-ID` rules, the request log and callback retries are written once and shared.
 
 ## Products
 
@@ -76,7 +86,7 @@ The web code calls one `Transport` interface with two forms: the wasm module in 
 - Every route checks `Host`, which stops DNS rebinding.
 - A request with an `Origin` other than its own page is refused, and no CORS header is ever sent.
 - Commands need `Content-Type: application/json`, so another website's form cannot send one.
-- Callbacks go to loopback addresses unless `--allow-target` names another host.
+- Callbacks go to loopback addresses unless `--allow-target` names another host. The same list of hosts decides which address an app may give for one payment.
 
 ## Rules for the hosted sandbox
 

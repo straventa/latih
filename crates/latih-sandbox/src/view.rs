@@ -6,9 +6,13 @@ use crate::{time, Command, DeliveryId, Fault, Millis, NextReply, Product};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// Bytes of a body or answer kept in a log.
+/// Bytes of a body or answer kept in a log, counted as they are in JSON.
 const LOG_BYTES: usize = 2048;
 const LOG_HEADERS: usize = 32;
+/// Bytes of all header names and values of one entry.
+const LOG_HEADER_BYTES: usize = 8192;
+/// Bytes of a method or header name.
+const LOG_NAME_BYTES: usize = 64;
 
 /// An amount in rupiah, held in hundredths.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -47,7 +51,8 @@ pub struct PaymentView {
     /// SNAP `latestTransactionStatus`.
     pub status: String,
     pub status_text: String,
-    pub amount: Money,
+    /// `None` when any amount may be paid, or none is known yet.
+    pub amount: Option<Money>,
     pub refunded: Money,
     pub created_at: String,
     pub paid_at: Option<String>,
@@ -81,7 +86,7 @@ pub enum CallbackOutcome {
     Failed,
     /// Never sent, on purpose.
     Dropped,
-    /// There is no callback address.
+    /// There is no callback address, or too many callbacks were waiting.
     NotSent,
 }
 
@@ -137,10 +142,58 @@ impl Core {
         out
     }
 
-    /// Scrubbed, then cut to the log size.
+    /// Scrubbed and cut to the log size.
     pub(crate) fn log_text(&self, bytes: &[u8]) -> String {
-        let mut text = self.scrub(&String::from_utf8_lossy(bytes));
-        let mut end = text.len().min(LOG_BYTES);
+        self.log_cut(bytes, LOG_BYTES, None)
+    }
+
+    /// A method or header name.
+    pub(crate) fn log_name(&self, bytes: &[u8]) -> String {
+        self.log_cut(bytes, LOG_NAME_BYTES, None)
+    }
+
+    /// An answer to a call that carried `token`.
+    pub(crate) fn log_answer(&self, bytes: &[u8], token: Option<&str>) -> String {
+        self.log_cut(bytes, LOG_BYTES, token)
+    }
+
+    /// At most `max` bytes of JSON. Only the start of the input is read, so that
+    /// the work does not grow with it.
+    fn log_cut(&self, bytes: &[u8], max: usize, token: Option<&str>) -> String {
+        // The longest text `scrub` looks for. That much more is read, and as
+        // much is left off the end, where a secret may have been split.
+        let secrets = [Some(self.config.client_secret.as_str()), token];
+        let longest = secrets
+            .into_iter()
+            .chain([
+                self.queue.app_token(),
+                Some("-----BEGIN"),
+                Some(TOKEN_PREFIX),
+            ])
+            .flatten()
+            .map(str::len)
+            .max()
+            .unwrap_or_default();
+        let window = max.saturating_add(longest);
+        let start = &bytes[..bytes.len().min(window)];
+        let mut text = String::from_utf8_lossy(start).into_owned();
+        if let Some(token) = token.filter(|t| !t.is_empty()) {
+            text = text.replace(token, "[hidden]");
+        }
+        let mut text = self.scrub(&text);
+        let mut size = 0;
+        let too_long = text.char_indices().find(|&(_, c)| {
+            size += match c {
+                '"' | '\\' => 2,
+                c if c < ' ' => 6,
+                c => c.len_utf8(),
+            };
+            size > max
+        });
+        let mut end = too_long.map_or(text.len(), |(at, _)| at);
+        if bytes.len() > window {
+            end = end.min(text.len().saturating_sub(longest));
+        }
         while !text.is_char_boundary(end) {
             end -= 1;
         }
@@ -149,11 +202,21 @@ impl Core {
     }
 
     pub(crate) fn log_headers(&self, headers: &crate::Headers) -> Vec<(String, String)> {
+        let mut left = LOG_HEADER_BYTES;
         headers
             .redacted()
             .iter()
             .take(LOG_HEADERS)
-            .map(|(n, v)| (self.log_text(n.as_bytes()), self.log_text(v.as_bytes())))
+            .map_while(|(n, v)| {
+                if left == 0 {
+                    return None;
+                }
+                let name = self.log_cut(n.as_bytes(), LOG_NAME_BYTES.min(left), None);
+                left -= name.len();
+                let value = self.log_cut(v.as_bytes(), LOG_BYTES.min(left), None);
+                left -= value.len();
+                Some((name, value))
+            })
             .collect()
     }
 

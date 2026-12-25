@@ -4,7 +4,7 @@ use crate::core::Core;
 use crate::delivery::Sent;
 use crate::snap::Route;
 use crate::view::PaymentView;
-use crate::{CommandError, DeliveryResult, Millis, Outcome};
+use crate::{CommandError, Millis, Outcome};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -29,5 +29,5 @@ impl State {
         Vec::new()
     }
 
-    pub(crate) fn delivered(&mut self, _core: &mut Core, _sent: &Sent, _result: &DeliveryResult) {}
+    pub(crate) fn delivered(&mut self, _core: &mut Core, _sent: &Sent) {}
 }

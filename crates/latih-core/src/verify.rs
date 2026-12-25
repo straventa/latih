@@ -25,6 +25,8 @@ pub enum VerifyError {
     MissingTimestamp,
     /// HMAC only: no `Authorization: Bearer` token.
     MissingToken,
+    /// Token requests only: the client ID is not the expected one.
+    WrongClientId,
     /// Token requests only: the timestamp is not ISO 8601 with an offset.
     MalformedTimestamp,
     /// Token requests only: the timestamp is more than 5 minutes from now.
@@ -40,6 +42,7 @@ impl fmt::Display for VerifyError {
             VerifyError::MissingSignature => "the signature is missing or empty",
             VerifyError::MissingTimestamp => "the timestamp is missing or empty",
             VerifyError::MissingToken => "the bearer access token is missing",
+            VerifyError::WrongClientId => "the client ID is not the expected one",
             VerifyError::MalformedTimestamp => "the timestamp is not ISO 8601 with an offset",
             VerifyError::StaleTimestamp => "the timestamp is more than 5 minutes from now",
             VerifyError::MalformedBody => "the body ends inside a JSON string",
@@ -227,13 +230,17 @@ impl fmt::Debug for TokenRequest<'_> {
 
 /// Verifies access token requests, which are always signed with RSA.
 pub struct TokenVerifier {
+    client_id: String,
     keys: Keys,
 }
 
 impl TokenVerifier {
-    /// Takes the client's public keys in PEM.
-    pub fn new(current: &str, next: Option<&str>) -> Result<Self, KeyError> {
+    /// Takes the ID of the one client to accept, and that client's public
+    /// keys in PEM. A signature alone does not say whom a request was meant
+    /// for, so a request with another `X-CLIENT-KEY` is refused.
+    pub fn new(client_id: &str, current: &str, next: Option<&str>) -> Result<Self, KeyError> {
         Ok(TokenVerifier {
+            client_id: client_id.to_owned(),
             keys: Keys::new(current, next, ParsedKey::rsa)?,
         })
     }
@@ -246,6 +253,9 @@ impl TokenVerifier {
     ) -> Result<KeySlot, VerifyError> {
         let signature = present(request.signature).ok_or(VerifyError::MissingSignature)?;
         let timestamp = present(request.timestamp).ok_or(VerifyError::MissingTimestamp)?;
+        if request.client_id != self.client_id {
+            return Err(VerifyError::WrongClientId);
+        }
         let sent = unix_seconds(timestamp).ok_or(VerifyError::MalformedTimestamp)?;
         if now.abs_diff(sent) > TOKEN_MAX_AGE_SECONDS {
             return Err(VerifyError::StaleTimestamp);

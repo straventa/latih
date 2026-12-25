@@ -4,7 +4,7 @@
 use crate::delivery::Queue;
 use crate::time::{jakarta_day, MAX_TIME};
 use crate::view::{CallbackEntry, RequestEntry};
-use crate::{Config, Millis, NextReply};
+use crate::{CommandError, Config, Millis, NextReply};
 use latih_core::sign_hmac;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -12,6 +12,8 @@ use std::collections::VecDeque;
 /// Access tokens start with this, so that logs can hide them.
 pub(crate) const TOKEN_PREFIX: &str = "latih-at-";
 pub(crate) const TOKEN_SECONDS: u64 = 900;
+/// How far the simulated clock can be ahead: 10 years.
+const MAX_OFFSET: Millis = 10 * 365 * 86_400 * 1000;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct Core {
@@ -25,12 +27,26 @@ pub(crate) struct Core {
     external_day: u64,
     /// `X-PARTNER-ID` and `X-EXTERNAL-ID`.
     external_ids: VecDeque<(String, String)>,
-    /// The minute, and the requests seen in it.
-    rate: (u64, u32),
+    requests_seen: Window,
+    commands_seen: Window,
+    callbacks_sent: Window,
     pub next_reply: Option<NextReply>,
     pub requests: VecDeque<RequestEntry>,
     pub callbacks: VecDeque<CallbackEntry>,
     pub queue: Queue,
+}
+
+/// A real minute, and what was counted in it.
+type Window = (u64, u32);
+
+/// Counts one more. False if that is over `max` in this minute.
+fn count(window: &mut Window, now: Millis, max: u32) -> bool {
+    let minute = now / 60_000;
+    if window.0 != minute {
+        *window = (minute, 0);
+    }
+    window.1 = window.1.saturating_add(1);
+    window.1 <= max
 }
 
 /// Adds `item`, dropping the oldest ones beyond `max`.
@@ -51,7 +67,9 @@ impl Core {
             tokens: VecDeque::new(),
             external_day: 0,
             external_ids: VecDeque::new(),
-            rate: (0, 0),
+            requests_seen: (0, 0),
+            commands_seen: (0, 0),
+            callbacks_sent: (0, 0),
             next_reply: None,
             requests: VecDeque::new(),
             callbacks: VecDeque::new(),
@@ -59,22 +77,29 @@ impl Core {
         }
     }
 
-    /// Keeps the clock offset and the counter, so that references stay unique.
+    /// Keeps the clock offset, the counter (so that references stay unique) and
+    /// the rate counts (so that a reset does not get around them).
     pub fn reset(&mut self) {
-        let (real_now, offset, counter) = (self.real_now, self.offset, self.counter);
-        *self = Core::new(self.config.clone());
-        (self.real_now, self.offset, self.counter) = (real_now, offset, counter);
+        let old = std::mem::replace(self, Core::new(self.config.clone()));
+        (self.real_now, self.offset, self.counter) = (old.real_now, old.offset, old.counter);
+        self.requests_seen = old.requests_seen;
+        self.commands_seen = old.commands_seen;
+        self.callbacks_sent = old.callbacks_sent;
     }
 
     pub fn set_now(&mut self, real_now: Millis) {
         self.real_now = real_now;
     }
 
-    pub fn advance(&mut self, seconds: u64) {
-        self.offset = self
-            .offset
-            .saturating_add(seconds.saturating_mul(1000))
-            .min(MAX_TIME);
+    pub fn advance(&mut self, seconds: u64) -> Result<(), CommandError> {
+        let offset = self.offset.saturating_add(seconds.saturating_mul(1000));
+        if offset > MAX_OFFSET {
+            return Err(CommandError::Invalid(
+                "the clock can be moved 10 years ahead at most".into(),
+            ));
+        }
+        self.offset = offset;
+        Ok(())
     }
 
     /// The simulated time for the caller's `real_now`.
@@ -165,11 +190,30 @@ impl Core {
 
     /// False if this request is over the rate limit.
     pub fn count_request(&mut self) -> bool {
-        let minute = self.real_now / 60_000;
-        if self.rate.0 != minute {
-            self.rate = (minute, 0);
-        }
-        self.rate.1 = self.rate.1.saturating_add(1);
-        self.rate.1 <= self.config.limits.requests_per_minute
+        let max = self.config.limits.requests_per_minute;
+        count(&mut self.requests_seen, self.real_now, max)
+    }
+
+    /// False if this command is over the rate limit, which is that of requests.
+    pub fn count_command(&mut self) -> bool {
+        let max = self.config.limits.requests_per_minute;
+        count(&mut self.commands_seen, self.real_now, max)
+    }
+
+    pub fn count_callback(&mut self) {
+        let max = self.config.limits.callbacks_per_minute;
+        count(&mut self.callbacks_sent, self.real_now, max);
+    }
+
+    /// How many more calls to the app this real minute allows.
+    pub fn callbacks_left(&self) -> usize {
+        let (minute, sent) = self.callbacks_sent;
+        let sent = if minute == self.real_now / 60_000 {
+            sent
+        } else {
+            0
+        };
+        let left = self.config.limits.callbacks_per_minute.saturating_sub(sent);
+        usize::try_from(left).unwrap_or(usize::MAX)
     }
 }

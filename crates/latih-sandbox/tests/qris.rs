@@ -362,9 +362,7 @@ fn a_token_lasts_900_seconds() {
 
 #[test]
 fn rsa_requests_need_no_token() {
-    let mut config = config();
-    config.merchant_signing = Signing::Rsa;
-    let mut app = App::with(config);
+    let mut app = App::new();
     let body = order("a", "1.00").to_string();
     let part = latih_core::Request {
         method: "POST",
@@ -420,4 +418,29 @@ fn provider_faults() {
     set(&mut app, json!({ "kind": "pending" }));
     assert_eq!(app.post(GENERATE, order("b", "1.00")).0, "2024700");
     assert_eq!(app.post(GENERATE, order("c", "1.00")).0, "2004700");
+}
+
+#[test]
+fn zero_is_money_except_for_the_qr_amount() {
+    let mut app = App::new();
+    let mut body = order("fee", "1.00");
+    body["feeAmount"] = money("0.00");
+    assert_eq!(app.post(GENERATE, body).0, "2004700");
+    assert_eq!(app.post(GENERATE, order("zero", "0.00")).0, "4004701");
+}
+
+#[test]
+fn large_requests_are_not_kept() {
+    let mut app = App::new();
+    let padding = "a".repeat(60_000);
+    for number in 0..100 {
+        let mut body = order(&format!("order-{number}"), "10.00");
+        body["additionalInfo"] = json!({ "padding": padding });
+        let (_, reply) = app.post(GENERATE, body.clone());
+        assert_eq!(app.post(GENERATE, body).0, "4094701");
+        pay(&mut app, reply["referenceNo"].as_str().unwrap());
+        app.now += 1_000;
+    }
+    let size = serde_json::to_string(&app.sandbox).unwrap().len();
+    assert!(size < 1_000_000, "{size}");
 }

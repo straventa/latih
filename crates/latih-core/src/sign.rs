@@ -1,7 +1,7 @@
 use base64::{engine::general_purpose::STANDARD, Engine};
 use hmac::{Hmac, KeyInit, Mac};
 use rsa::pkcs1v15::{Signature, SigningKey, VerifyingKey};
-use rsa::pkcs8::{DecodePrivateKey, DecodePublicKey};
+use rsa::pkcs8::{DecodePrivateKey, DecodePublicKey, PrivateKeyInfoRef, SubjectPublicKeyInfoRef};
 use rsa::signature::{SignatureEncoding, Signer, Verifier};
 use rsa::traits::PublicKeyParts;
 use rsa::{PrivateKey, PublicKey};
@@ -19,8 +19,9 @@ pub enum KeyError {
     TooShort,
     /// The client secret is blank, so anyone could sign with it.
     BlankSecret,
-    /// The client secret is a PEM key. A provider's public key is known to
-    /// everyone, so using it as the secret would let anyone sign.
+    /// The client secret is a PEM key, or the base64 inside one. A provider's
+    /// public key is known to everyone, so using it as the secret would let
+    /// anyone sign.
     SecretIsPem,
 }
 
@@ -116,10 +117,21 @@ fn check_secret(client_secret: &str) -> Result<(), KeyError> {
     if secret.is_empty() {
         return Err(KeyError::BlankSecret);
     }
-    if secret.starts_with("-----BEGIN") {
+    if secret.contains("-----BEGIN") || is_bare_key(secret) {
         return Err(KeyError::SecretIsPem);
     }
     Ok(())
+}
+
+/// Whether the text is a key pasted without its PEM lines, with or without
+/// quotes, line breaks or a byte order mark.
+fn is_bare_key(text: &str) -> bool {
+    let noise = |c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '\u{feff}');
+    let base64: String = text.chars().filter(|c| !noise(*c)).collect();
+    STANDARD.decode(base64).is_ok_and(|der| {
+        SubjectPublicKeyInfoRef::try_from(der.as_slice()).is_ok()
+            || PrivateKeyInfoRef::try_from(der.as_slice()).is_ok()
+    })
 }
 
 fn mac(client_secret: &str, string_to_sign: &str) -> Result<Hmac<Sha512>, KeyError> {

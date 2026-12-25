@@ -15,7 +15,8 @@ const TOKEN_PATH: &str = "/v1.0/access-token/b2b";
 const CHANNEL_ID: &str = "95221";
 /// How long the app has to answer.
 const TIMEOUT_MS: u64 = 5_000;
-/// A delivery with no answer after this long counts as failed.
+/// A delivery with no answer after this long counts as failed. Real time: it
+/// guards a real call, so moving the simulated clock does not end it.
 const LEASE_MS: u64 = 60_000;
 const LATE_MS: u64 = 60_000;
 const CONCURRENT: usize = 5;
@@ -175,8 +176,10 @@ struct Job {
 #[derive(Clone, Serialize, Deserialize)]
 struct Flight {
     id: DeliveryId,
-    /// Simulated time.
+    /// Real time.
     lease: Millis,
+    /// The app's token this call carries, so that an echo of it can be hidden.
+    token: Option<String>,
     /// `None` for the access token request.
     job: Option<Job>,
 }
@@ -187,6 +190,10 @@ pub(crate) struct Queue {
     flights: Vec<Flight>,
     /// The app's token and when it expires.
     token: Option<(String, Millis)>,
+    /// Ends of attempts that the products have not been told about. It is
+    /// empty between calls.
+    #[serde(skip)]
+    pub ended: VecDeque<Sent>,
 }
 
 impl Queue {
@@ -198,18 +205,30 @@ impl Queue {
         self.token.as_ref().map(|(token, _)| token.as_str())
     }
 
+    pub fn forget_token(&mut self) {
+        self.token = None;
+    }
+
     fn fetching_token(&self) -> bool {
         self.flights.iter().any(|f| f.job.is_none())
     }
 }
 
-/// The notice a product's answer goes back to.
+/// How one attempt at a notice ended, told to its product.
+#[derive(Clone)]
 #[allow(dead_code)] // read by the products that act on an answer
 pub(crate) struct Sent {
     pub product: Product,
     pub reference: String,
     pub path: String,
     pub succeeded: bool,
+    /// The HTTP status and the JSON body. The body is `Null` if it is not JSON
+    /// or is over `max_body`. `None` if there was no answer.
+    pub answer: Option<(u16, Value)>,
+    /// When the next attempt is due, in simulated time. `None`: this was the
+    /// last one.
+    pub retry_at: Option<Millis>,
+    pub fault: Option<Fault>,
 }
 
 /// Adds one rupiah to the amount.
@@ -303,11 +322,12 @@ impl Core {
             due: now,
         };
         if fault == Some(Fault::Dropped) {
-            self.log_job(&job, CallbackOutcome::Dropped, "dropped on purpose");
+            self.abandon(&job, CallbackOutcome::Dropped, "dropped on purpose");
             return Ok(());
         }
         if url.as_deref().and_then(url_path).is_none() {
-            self.log_job(&job, CallbackOutcome::NotSent, "no usable callback address");
+            let why = "no usable callback address";
+            self.abandon(&job, CallbackOutcome::NotSent, why);
             return Ok(());
         }
         let jobs = match fault {
@@ -339,8 +359,38 @@ impl Core {
     }
 
     fn enqueue(&mut self, job: Job) {
-        let max = self.config.limits.max_queue;
-        push_bounded(&mut self.queue.waiting, job, max);
+        self.queue.waiting.push_back(job);
+        while self.queue.waiting.len() > self.config.limits.max_queue {
+            let Some(oldest) = self.queue.waiting.pop_front() else {
+                break;
+            };
+            let why = "dropped: too many callbacks are waiting";
+            self.abandon(&oldest, CallbackOutcome::NotSent, why);
+        }
+    }
+
+    fn report(
+        &mut self,
+        job: &Job,
+        answer: Option<(u16, Value)>,
+        succeeded: bool,
+        retry_at: Option<Millis>,
+    ) {
+        self.queue.ended.push_back(Sent {
+            product: job.product,
+            reference: job.reference.clone(),
+            path: job.path.clone(),
+            succeeded,
+            answer,
+            retry_at,
+            fault: job.fault,
+        });
+    }
+
+    /// Logs and reports a job that will never be sent.
+    fn abandon(&mut self, job: &Job, outcome: CallbackOutcome, why: &str) {
+        self.log_job(job, outcome, why);
+        self.report(job, None, false, None);
     }
 
     fn entry(&self, id: DeliveryId, job: &Job, outcome: CallbackOutcome) -> CallbackEntry {
@@ -457,7 +507,8 @@ impl Core {
     /// The call that gets a token from the app, signed with Latih's key.
     fn token_delivery(&mut self) -> Delivery {
         let id = DeliveryId(self.next_number());
-        let timestamp = time::format(self.now());
+        // The app judges the age of this by the real clock, which it shares.
+        let timestamp = time::format(self.real_now);
         let client_id = self.config.client_id.clone();
         let string = format!("{client_id}|{timestamp}");
         let signature = sign_rsa(&self.config.provider_private_key, &string).unwrap_or_default();
@@ -466,12 +517,7 @@ impl Core {
         headers.push("X-TIMESTAMP", timestamp);
         headers.push("X-CLIENT-KEY", client_id);
         headers.push("X-SIGNATURE", signature);
-        let lease = self.now().saturating_add(LEASE_MS);
-        self.queue.flights.push(Flight {
-            id,
-            lease,
-            job: None,
-        });
+        self.fly(id, None, None);
         Delivery {
             id,
             method: "POST".into(),
@@ -494,11 +540,32 @@ impl Core {
                 .is_none_or(|(_, expires)| *expires <= self.now())
     }
 
+    fn fly(&mut self, id: DeliveryId, job: Option<Job>, token: Option<String>) {
+        self.count_callback();
+        let lease = self.real_now.saturating_add(LEASE_MS);
+        self.queue.flights.push(Flight {
+            id,
+            lease,
+            token,
+            job,
+        });
+    }
+
     /// Deliveries that had no answer within their lease.
     pub(crate) fn expired(&self) -> Vec<DeliveryId> {
-        let now = self.now();
         let flights = self.queue.flights.iter();
-        flights.filter(|f| f.lease <= now).map(|f| f.id).collect()
+        flights
+            .filter(|f| f.lease <= self.real_now)
+            .map(|f| f.id)
+            .collect()
+    }
+
+    /// How many more requests may be sent now.
+    fn room(&self) -> usize {
+        let flights = self.config.limits.max_flights;
+        flights
+            .saturating_sub(self.queue.flights.len())
+            .min(self.callbacks_left())
     }
 
     pub(crate) fn take_due(&mut self) -> Vec<Delivery> {
@@ -512,29 +579,32 @@ impl Core {
             } else if self.needs_token(&job) {
                 want_token = true;
                 later.push_back(job);
+            } else if self.room() == 0 {
+                later.push_back(job);
             } else {
                 let id = DeliveryId(self.next_number());
                 let delivery = self.build(id, &job);
                 let mut entry = self.entry(id, &job, CallbackOutcome::Waiting);
                 entry.headers = self.log_headers(&delivery.headers);
                 self.log_entry(entry);
-                self.queue.flights.push(Flight {
-                    id,
-                    lease: now.saturating_add(LEASE_MS),
-                    job: Some(job),
-                });
+                let token = delivery.headers.get("Authorization");
+                let token = token.and_then(|a| a.strip_prefix("Bearer "));
+                let token = token.map(str::to_string);
+                self.fly(id, Some(job), token);
                 out.push(delivery);
             }
         }
         self.queue.waiting = later;
-        if want_token && !self.queue.fetching_token() {
+        if want_token && !self.queue.fetching_token() && self.room() > 0 {
             out.push(self.token_delivery());
         }
         out
     }
 
-    pub(crate) fn delivered(&mut self, id: DeliveryId, result: &DeliveryResult) -> Option<Sent> {
-        let at = self.queue.flights.iter().position(|f| f.id == id)?;
+    pub(crate) fn delivered(&mut self, id: DeliveryId, result: &DeliveryResult) {
+        let Some(at) = self.queue.flights.iter().position(|f| f.id == id) else {
+            return;
+        };
         let flight = self.queue.flights.remove(at);
         let max = self.config.limits.max_body;
         let answer: Option<(u16, Value)> = match result {
@@ -546,7 +616,7 @@ impl Core {
         };
         let Some(job) = flight.job else {
             self.token_answered(id, answer);
-            return None;
+            return;
         };
         let code = answer
             .as_ref()
@@ -558,16 +628,18 @@ impl Core {
             }),
             (_, None) => false,
         };
-        if answer.as_ref().is_some_and(|(status, _)| *status == 401)
-            && code.is_some_and(|c| c.ends_with("01"))
-        {
+        let token_refused = answer.as_ref().is_some_and(|(status, _)| *status == 401)
+            && code.is_some_and(|c| c.ends_with("01"));
+        // Made before the token is forgotten, so that it is still hidden.
+        let token = flight.token.as_deref();
+        let text = match result {
+            DeliveryResult::Answer { body, .. } => self.log_answer(body, token),
+            DeliveryResult::Timeout => "no answer in time".into(),
+            DeliveryResult::Failed(why) => self.log_answer(why.as_bytes(), token),
+        };
+        if token_refused {
             self.queue.token = None;
         }
-        let text = match result {
-            DeliveryResult::Answer { body, .. } => self.log_text(body),
-            DeliveryResult::Timeout => "no answer in time".into(),
-            DeliveryResult::Failed(why) => self.log_text(why.as_bytes()),
-        };
         let retry_at = if succeeded { None } else { self.retry(&job) };
         if let Some(entry) = self.callbacks.iter_mut().find(|e| e.id == id) {
             entry.outcome = if succeeded {
@@ -579,12 +651,7 @@ impl Core {
             entry.answer = text;
             entry.next_retry_at = retry_at.map(time::format);
         }
-        Some(Sent {
-            product: job.product,
-            reference: job.reference,
-            path: job.path,
-            succeeded,
-        })
+        self.report(&job, answer, succeeded, retry_at);
     }
 
     /// Queues the next attempt, if the schedule has one, and says when.
@@ -662,20 +729,156 @@ impl Core {
                     if let Some(entry) = self.callbacks.back_mut() {
                         entry.next_retry_at = retry_at.map(time::format);
                     }
+                    self.report(&job, None, false, retry_at);
                 }
             }
         }
     }
 
+    /// On the caller's clock.
     pub(crate) fn next_due(&self) -> Option<Millis> {
         let fetching = self.queue.fetching_token();
+        // With every flight in use, the next event is an answer or a lease.
+        let full = self.queue.flights.len() >= self.config.limits.max_flights;
+        let free_at = match self.callbacks_left() {
+            0 => (self.real_now / 60_000 + 1).saturating_mul(60_000),
+            _ => 0,
+        };
         self.queue
             .waiting
             .iter()
-            .filter(|job| !(fetching && self.needs_token(job)))
-            .map(|job| job.due)
+            .filter(|job| !(full || fetching && self.needs_token(job)))
+            .map(|job| job.due.saturating_sub(self.offset).max(free_at))
             .chain(self.queue.flights.iter().map(|f| f.lease))
             .min()
-            .map(|due| due.saturating_sub(self.offset))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Config;
+
+    const KEY: &str = include_str!("../../../spec/keys/rsa-private.pem");
+    const OTHER: &str = include_str!("../../../spec/keys/rsa-other-private.pem");
+    const PUBLIC: &str = include_str!("../../../spec/keys/rsa-public.pem");
+
+    fn core(signing: Signing) -> Core {
+        let mut config = Config::new(
+            "client".into(),
+            "secret".into(),
+            PUBLIC.into(),
+            KEY.into(),
+            OTHER.into(),
+            [1; 32],
+        );
+        config.callback_signing = signing;
+        config.callback_base_url = Some("http://127.0.0.1:3000".into());
+        config.limits.max_body = 100;
+        Core::new(config)
+    }
+
+    /// A bill inquiry, which is not retried.
+    fn inquiry(reference: &str, retry: bool) -> Notice {
+        Notice {
+            product: Product::Va,
+            reference: reference.into(),
+            path: "/v1.0/transfer-va/inquiry",
+            url: None,
+            body: Value::Null,
+            amount_at: None,
+            status_at: None,
+            accept: Accept::AnyOk,
+            retry,
+        }
+    }
+
+    fn answered(status: u16, body: &[u8]) -> DeliveryResult {
+        DeliveryResult::Answer {
+            status,
+            body: body.to_vec(),
+        }
+    }
+
+    fn ended(core: &mut Core) -> Sent {
+        let sent = core.queue.ended.pop_front().expect("not reported");
+        assert!(core.queue.ended.is_empty());
+        sent
+    }
+
+    #[test]
+    fn a_notice_with_no_retry_ends_when_there_is_no_token() {
+        let mut core = core(Signing::Hmac);
+        core.notify(inquiry("bill", false), None).unwrap();
+        let token = core.take_due().remove(0);
+        core.delivered(token.id, &answered(401, b""));
+        let sent = ended(&mut core);
+        assert!(!sent.succeeded && sent.retry_at.is_none() && sent.answer.is_none());
+        assert_eq!(sent.reference, "bill");
+    }
+
+    #[test]
+    fn a_notice_that_is_never_sent_is_reported() {
+        let mut no_address = core(Signing::Rsa);
+        no_address.config.callback_base_url = None;
+        no_address.notify(inquiry("a", true), None).unwrap();
+        assert!(!ended(&mut no_address).succeeded);
+
+        let mut dropped = core(Signing::Rsa);
+        let fault = Some(Fault::Dropped);
+        dropped.notify(inquiry("a", true), fault).unwrap();
+        assert_eq!(ended(&mut dropped).fault, fault);
+
+        let mut full = core(Signing::Rsa);
+        full.config.limits.max_queue = 1;
+        full.notify(inquiry("old", true), None).unwrap();
+        full.notify(inquiry("new", true), None).unwrap();
+        assert_eq!(ended(&mut full).reference, "old");
+        assert_eq!(full.callbacks[0].outcome, CallbackOutcome::NotSent);
+    }
+
+    #[test]
+    fn a_product_gets_the_parsed_answer_and_what_comes_next() {
+        let mut core = core(Signing::Rsa);
+        let mut send = |retry, result: DeliveryResult| {
+            core.notify(inquiry("a", retry), None).unwrap();
+            let delivery = core.take_due().pop().unwrap();
+            core.delivered(delivery.id, &result);
+            ended(&mut core)
+        };
+        let sent = send(false, answered(200, br#"{"a":1}"#));
+        assert!(sent.succeeded);
+        assert_eq!(sent.answer, Some((200, serde_json::json!({ "a": 1 }))));
+        let large = format!("\"{}\"", "a".repeat(200));
+        let sent = send(false, answered(200, large.as_bytes()));
+        assert_eq!(sent.answer, Some((200, Value::Null)));
+        let sent = send(true, DeliveryResult::Timeout);
+        assert_eq!(sent.retry_at, Some(120_000));
+        assert_eq!(sent.answer, None);
+    }
+
+    #[test]
+    fn flights_and_callbacks_a_minute_are_bounded() {
+        let mut core = core(Signing::Rsa);
+        core.config.limits.max_flights = 2;
+        core.config.limits.callbacks_per_minute = 3;
+        core.notify(inquiry("a", false), Some(Fault::Concurrent))
+            .unwrap();
+        let first = core.take_due();
+        assert_eq!(first.len(), 2);
+        // Only an answer or a lease can free a flight.
+        assert_eq!(core.next_due(), Some(LEASE_MS));
+        for delivery in first {
+            core.delivered(delivery.id, &answered(200, b"{}"));
+        }
+        let second = core.take_due();
+        assert_eq!(second.len(), 1);
+        core.delivered(second[0].id, &answered(200, b"{}"));
+        // Moving the simulated clock does not free the real minute.
+        core.advance(3600).unwrap();
+        assert!(core.take_due().is_empty());
+        assert_eq!(core.next_due(), Some(60_000));
+        core.set_now(60_000);
+        assert_eq!(core.take_due().len(), 2);
     }
 }

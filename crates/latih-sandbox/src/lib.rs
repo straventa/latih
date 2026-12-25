@@ -24,6 +24,9 @@ use std::fmt;
 /// Milliseconds since 1970-01-01 UTC.
 pub type Millis = u64;
 
+/// The longest delay a forced timeout may ask for.
+const MAX_DELAY_MS: u64 = 60_000;
+
 /// What the provider replies next, in place of its normal answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -31,7 +34,8 @@ pub enum NextReply {
     /// Nothing is done; the reply is this HTTP status and SNAP case code.
     /// A general error is status 500, case 0.
     Error { status: u16, case: u8 },
-    /// The request is carried out, but the reply is `504` after a delay.
+    /// The request is carried out, but the reply is `504` after a delay of at
+    /// most 60 seconds.
     Timeout { delay_ms: u64 },
     /// The request is carried out, and the reply says it is still in progress.
     Pending,
@@ -41,7 +45,7 @@ pub enum NextReply {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Command {
-    /// Moves the simulated clock forward.
+    /// Moves the simulated clock forward, 10 years ahead at most.
     AdvanceClock {
         seconds: u64,
     },
@@ -110,6 +114,20 @@ impl Sandbox {
         })
     }
 
+    /// The settings in use.
+    pub fn config(&self) -> &Config {
+        &self.core.config
+    }
+
+    /// Changes the settings and keeps the state. The app's access token is
+    /// dropped, as it may come from another address.
+    pub fn set_config(&mut self, config: Config) -> Result<(), ConfigError> {
+        config.check()?;
+        self.core.config = config;
+        self.core.queue.forget_token();
+        Ok(())
+    }
+
     /// A request from the developer's app to the provider.
     pub fn handle(&mut self, request: &Request, now: Millis) -> Response {
         self.core.set_now(now);
@@ -119,13 +137,30 @@ impl Sandbox {
     /// An action from the screen, the command line or a test.
     pub fn command(&mut self, command: Command, now: Millis) -> Result<Outcome, CommandError> {
         self.core.set_now(now);
+        if !self.core.count_command() {
+            let why = "too many commands in one minute";
+            return Err(CommandError::NotAllowed(why.into()));
+        }
+        let done = self.run(command);
+        self.settle();
+        done
+    }
+
+    fn run(&mut self, command: Command) -> Result<Outcome, CommandError> {
         match command {
-            Command::AdvanceClock { seconds } => self.core.advance(seconds),
+            Command::AdvanceClock { seconds } => self.core.advance(seconds)?,
             Command::NextReply { reply } => {
                 if let Some(NextReply::Error { status, case }) = reply {
                     if !(400..600).contains(&status) || case > 99 {
                         return Err(CommandError::Invalid(
                             "the status must be 400 to 599 and the case 0 to 99".into(),
+                        ));
+                    }
+                }
+                if let Some(NextReply::Timeout { delay_ms }) = reply {
+                    if delay_ms > MAX_DELAY_MS {
+                        return Err(CommandError::Invalid(
+                            "the delay must be 60000 ms or less".into(),
                         ));
                     }
                 }
@@ -149,14 +184,22 @@ impl Sandbox {
         for id in self.core.expired() {
             self.delivered(id, DeliveryResult::Timeout, now);
         }
-        self.core.take_due()
+        let due = self.core.take_due();
+        self.settle();
+        due
     }
 
     /// What the app answered. An unknown or repeated `id` changes nothing.
     pub fn delivered(&mut self, id: DeliveryId, result: DeliveryResult, now: Millis) {
         self.core.set_now(now);
-        if let Some(sent) = self.core.delivered(id, &result) {
-            self.products.delivered(&mut self.core, &sent, &result);
+        self.core.delivered(id, &result);
+        self.settle();
+    }
+
+    /// Tells the products how their notices ended.
+    fn settle(&mut self) {
+        while let Some(sent) = self.core.queue.ended.pop_front() {
+            self.products.delivered(&mut self.core, &sent);
         }
     }
 

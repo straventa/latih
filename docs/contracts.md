@@ -9,7 +9,7 @@ No provider or bank has checked this file.
 - **app** is the developer's program. **Latih** plays the provider.
 - **Required:** M mandatory, O optional, C conditional, as the source marks it. "Latih: M" means Latih is stricter than the standard.
 - **Max:** longest length in characters. `16,2` means up to 16 digits before the point and 2 after. `-` means no source states one.
-- **Money:** an object with `value` (String, 16,2, M) and `currency` (String, 3, M, ISO 4217). When the object is there, both are required. `value` has two decimals, for example `10000.00`.
+- **Money:** an object with `value` (String, 16,2, M) and `currency` (String, 3, M, ISO 4217). When the object is there, both are required. `value` has two decimals, for example `10000.00`. `0.00` is accepted, except for the QR amount (47), the direct debit amount (54), a transfer amount and a refund amount.
 - **(composed):** the code was built from the response code rule and the generic ASPI table. Our research found no source that lists it for that service. It does not prove that none does.
 
 ## Shared parts
@@ -80,7 +80,7 @@ Sources: [ASPI security](https://apidevportal.aspi-indonesia.or.id/api-services/
 - `hash` is the lowercase hex SHA-256 of the minified body (A3, A5). With no body it is the hash of the empty string.
 - `path` is the relative URL with its query (A21).
 - `X-SIGNATURE` is Base64 (A1).
-- App to Latih: both transaction forms are accepted (A26). Latih to app: RSA by default (A14), or HMAC (A19, A20).
+- App to Latih: both transaction forms are accepted (A26). A request with `Authorization` is checked as HMAC, one without as RSA. A 401 for a wrong signature gives the expected string in `additionalInfo.stringToSign`, with the access token shown as `[hidden]`. Latih to app: RSA by default (A14), or HMAC (A19, A20).
 
 Sources: [ASPI security](https://apidevportal.aspi-indonesia.or.id/api-services/keamanan), [Midtrans](https://docs.midtrans.com/reference/signature-generation), [DOKU](https://developers.doku.com/get-started-with-doku-api/signature-component/snap/symmetric-signature)
 

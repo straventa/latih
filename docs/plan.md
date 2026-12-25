@@ -74,11 +74,11 @@ app.post("/v1.0/qr/qr-mpm-notify", express.raw({ type: "*/*" }), async (req, res
 1. Take the raw bytes received, never a parsed object.
 2. The developer sets RSA or HMAC. Never guess it from the request.
 3. Try the received bytes, then the minified body. Return the exact bytes that matched the signature.
-4. Refuse a blank secret, a PEM key used as a secret, and RSA keys under 2048 bits.
+4. Refuse a blank secret, a key used as a secret (with or without its PEM lines), and RSA keys under 2048 bits.
 5. Check the HMAC before looking up the access token.
 6. Accept a current and a next key, so a provider can change keys without lost callbacks.
 7. Mark `X-EXTERNAL-ID`, `X-PARTNER-ID` and `CHANNEL-ID` as unsigned. An attacker can change them on a replay, so duplicates are detected by the reference in the signed body.
-8. Payment callbacks have no age limit by default, because one provider resends the same payload for hours. Token requests do have one: 5 minutes.
+8. Payment callbacks have no age limit by default, because one provider resends the same payload for hours. Token requests do have one: 5 minutes. A token request is accepted only from the client ID the verifier was built for.
 
 An app that already credited a payment answers `2005200`. Answering `409` to a genuine retry would make the provider keep sending it.
 

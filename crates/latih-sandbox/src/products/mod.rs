@@ -1,5 +1,6 @@
 //! One module for each product. A product is added by filling its own file and
-//! `tests/<product>.rs`; no shared file changes.
+//! `tests/<product>.rs`; no shared file changes. `payment` holds the rules that
+//! the products with payments share.
 //!
 //! # What a product module provides
 //!
@@ -16,8 +17,11 @@
 //! - `State::command`: runs a `Command`.
 //! - `State::payments`: one `PaymentView` for each payment at the simulated time
 //!   `now`, with the commands allowed on it as `actions`.
-//! - `State::delivered`: what the app answered to one of its notices, for
-//!   example the bill in a virtual account inquiry.
+//! - `State::delivered`: how one attempt at one of its notices ended. `Sent`
+//!   holds the parsed answer (the bill of a virtual account inquiry, say), when
+//!   the next attempt is, and the fault. It is called for every end: answered,
+//!   timed out, not sent, dropped, or no access token. `retry_at: None` means
+//!   no other attempt follows.
 //!
 //! # What the shared code offers
 //!
@@ -28,6 +32,7 @@
 //! are so that the faults can change them.
 
 pub mod debit;
+pub(crate) mod payment;
 pub mod qris;
 pub mod transfer;
 pub mod va;
@@ -36,7 +41,7 @@ use crate::core::Core;
 use crate::delivery::Sent;
 use crate::snap::{Call, Fail, Handler, Route, Success};
 use crate::view::PaymentView;
-use crate::{DeliveryResult, Millis};
+use crate::Millis;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -118,12 +123,12 @@ impl Products {
         all
     }
 
-    pub fn delivered(&mut self, core: &mut Core, sent: &Sent, result: &DeliveryResult) {
+    pub fn delivered(&mut self, core: &mut Core, sent: &Sent) {
         match sent.product {
-            Product::Qris => self.qris.delivered(core, sent, result),
-            Product::Va => self.va.delivered(core, sent, result),
-            Product::Debit => self.debit.delivered(core, sent, result),
-            Product::Transfer => self.transfer.delivered(core, sent, result),
+            Product::Qris => self.qris.delivered(core, sent),
+            Product::Va => self.va.delivered(core, sent),
+            Product::Debit => self.debit.delivered(core, sent),
+            Product::Transfer => self.transfer.delivered(core, sent),
         }
     }
 }

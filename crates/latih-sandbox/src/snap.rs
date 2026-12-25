@@ -5,7 +5,7 @@
 use crate::core::{push_bounded, Core, TOKEN_SECONDS};
 use crate::products::Products;
 use crate::view::{Money, RequestEntry};
-use crate::{time, Headers, Millis, NextReply, Request, Response, Signing};
+use crate::{time, Headers, Millis, NextReply, Request, Response};
 use latih_core::{
     explain, Callback, Explanation, Key, Signed, TokenRequest, TokenVerifier, Verifier, VerifyError,
 };
@@ -62,7 +62,8 @@ impl Call {
         self.text(name, max)?.ok_or(MISSING)
     }
 
-    /// A money object in IDR with two decimals.
+    /// A money object in IDR with two decimals. Zero is accepted: the product
+    /// refuses it where it makes no sense.
     pub fn money(&self, name: &str) -> Result<Option<Money>, Fail> {
         let object = match self.body.get(name) {
             None | Some(Value::Null) => return Ok(None),
@@ -75,7 +76,7 @@ impl Call {
         };
         let (value, currency) = (part("value")?, part("currency")?);
         Money::parse(value)
-            .filter(|m| currency == "IDR" && m.0 > 0)
+            .filter(|_| currency == "IDR")
             .map(Some)
             .ok_or(BAD_FORMAT)
     }
@@ -174,6 +175,16 @@ fn refuse(service: &str, failure: Fail, mistake: impl Into<String>) -> Reply {
     r
 }
 
+/// A 401 for a wrong signature, with the string that was expected to be signed.
+fn wrong_signature(service: &str, found: Explanation, signed: &Signed, timestamp: &str) -> Reply {
+    let mut r = refuse(service, UNAUTHORIZED, explanation(found));
+    let string = signed.string_to_sign(timestamp).ok();
+    if let (Some(string), Some(info)) = (string, r.body.get_mut("additionalInfo")) {
+        info["stringToSign"] = string.into();
+    }
+    r
+}
+
 fn explanation(found: Explanation) -> String {
     match found {
         Explanation::Mistake(mistake) => mistake.to_string(),
@@ -188,23 +199,27 @@ fn explanation(found: Explanation) -> String {
 
 pub(crate) fn handle(core: &mut Core, products: &mut Products, request: &Request) -> Response {
     let path = request.path.split('?').next().unwrap_or_default();
-    let (method, limits) = (request.method.as_str(), &core.config.limits);
-    let too_large = request.body.len() > limits.max_body;
-    let guard = |core: &mut Core, service: &str| {
-        if too_large {
-            Some(fail(service, BAD_REQUEST))
-        } else if !core.count_request() {
-            Some(fail(service, Fail(429, 0)))
-        } else {
-            browser_or_repeated(service, &request.headers)
-        }
+    let method = request.method.as_str();
+    let token_route = method == "POST" && path == TOKEN_PATH;
+    let route = products.route(method, path);
+    let service = match route {
+        _ if token_route => "73",
+        Some((service, _)) => service,
+        None => "00",
     };
-    let reply = if method == "POST" && path == TOKEN_PATH {
-        guard(core, "73").unwrap_or_else(|| token(core, request))
-    } else if let Some((service, run)) = products.route(method, path) {
-        guard(core, service).unwrap_or_else(|| transaction(core, products, request, service, run))
+    // Every request is counted, whatever is wrong with it.
+    let reply = if !core.count_request() {
+        fail(service, Fail(429, 0))
+    } else if !token_route && route.is_none() {
+        fail(service, Fail(404, 0))
+    } else if request.body.len() > core.config.limits.max_body {
+        fail(service, BAD_REQUEST)
+    } else if let Some(refusal) = browser_or_repeated(service, &request.headers) {
+        refusal
+    } else if let Some((_, run)) = route {
+        transaction(core, products, request, service, run)
     } else {
-        fail("00", Fail(404, 0))
+        token(core, request)
     };
     finish(core, request, reply)
 }
@@ -237,12 +252,17 @@ fn finish(core: &mut Core, request: &Request, reply: Reply) -> Response {
     let mut headers = Headers::default();
     headers.push("Content-Type", "application/json");
     headers.push("X-TIMESTAMP", time::format(core.now()));
+    let logged = if request.body.len() > core.config.limits.max_body {
+        "[too large]".into()
+    } else {
+        core.log_text(&request.body)
+    };
     let entry = RequestEntry {
         at: time::format(core.now()),
-        method: core.log_text(request.method.as_bytes()),
+        method: core.log_name(request.method.as_bytes()),
         path: core.log_text(request.path.as_bytes()),
         headers: core.log_headers(&request.headers),
-        body: core.log_text(&request.body),
+        body: logged,
         status: reply.status,
         reply: core.log_text(&body),
         mistake: reply.mistake,
@@ -272,11 +292,8 @@ fn token(core: &mut Core, request: &Request) -> Reply {
         timestamp,
         signature,
     };
-    if client_id != core.config.client_id {
-        return refuse(S, UNAUTHORIZED, "X-CLIENT-KEY is not the client ID");
-    }
     let public = &core.config.app_public_key;
-    let checked = TokenVerifier::new(public, None)
+    let checked = TokenVerifier::new(&core.config.client_id, public, None)
         .map(|v| v.verify_token_request(&token_request, now))
         .unwrap_or(Err(VerifyError::BadSignature));
     if let Err(error) = checked {
@@ -294,7 +311,8 @@ fn token(core: &mut Core, request: &Request) -> Reply {
                     None,
                 )
                 .unwrap_or(Explanation::Unknown);
-                refuse(S, UNAUTHORIZED, explanation(found))
+                let signed = Signed::Token { client_id };
+                wrong_signature(S, found, &signed, timestamp.unwrap_or_default())
             }
             _ => refuse(S, UNAUTHORIZED, error.to_string()),
         };
@@ -334,8 +352,9 @@ fn verify(core: &Core, service: &str, request: &Request) -> Result<Vec<u8>, Repl
         let why = "X-TIMESTAMP is not ISO 8601 with an offset";
         return Err(refuse(service, BAD_FORMAT, why));
     }
-    let hmac = core.config.merchant_signing == Signing::Hmac;
+    // The app chooses the form: HMAC with a token, RSA without (A26).
     let authorization = header("Authorization");
+    let hmac = authorization.is_some();
     let token = authorization
         .and_then(|a| a.split_once(' '))
         .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("Bearer"))
@@ -364,7 +383,7 @@ fn verify(core: &Core, service: &str, request: &Request) -> Result<Vec<u8>, Repl
         VerifyError::MissingToken => refuse(
             service,
             BAD_TOKEN,
-            "this sandbox expects HMAC with Authorization: Bearer and an access token",
+            "Authorization must be Bearer and an access token",
         ),
         VerifyError::MalformedBody => refuse(service, BAD_REQUEST, error.to_string()),
         _ => {
@@ -373,7 +392,7 @@ fn verify(core: &Core, service: &str, request: &Request) -> Result<Vec<u8>, Repl
                 path: &request.path,
                 body: &request.body,
             };
-            let signed = match token.filter(|_| hmac) {
+            let signed = match token {
                 Some(access_token) => Signed::Symmetric {
                     request: part,
                     access_token,
@@ -382,7 +401,14 @@ fn verify(core: &Core, service: &str, request: &Request) -> Result<Vec<u8>, Repl
             };
             let found =
                 explain(&signed, timestamp, signature, key, None).unwrap_or(Explanation::Unknown);
-            refuse(service, UNAUTHORIZED, explanation(found))
+            let shown = match signed {
+                Signed::Symmetric { request, .. } => Signed::Symmetric {
+                    request,
+                    access_token: "[hidden]",
+                },
+                other => other,
+            };
+            wrong_signature(service, found, &shown, timestamp)
         }
     })?;
     if hmac && !token.is_some_and(|t| core.token_is_live(t)) {

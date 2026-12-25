@@ -218,7 +218,7 @@ fn hmac_callbacks_first_get_a_token_from_the_app() {
         timestamp: due[0].headers.get("X-TIMESTAMP"),
         signature: due[0].headers.get("X-SIGNATURE"),
     };
-    latih_core::TokenVerifier::new(PROVIDER_PUBLIC, None)
+    latih_core::TokenVerifier::new(CLIENT_ID, PROVIDER_PUBLIC, None)
         .unwrap()
         .verify_token_request(&request, (NOW / 1000) as i64)
         .unwrap();
@@ -528,4 +528,286 @@ proptest! {
         app.sandbox.view(now);
         app.sandbox.handle(&request("GET", "/", &[], &raw), now);
     }
+}
+
+fn pay(app: &mut App) {
+    let reference = created(app);
+    app.json_command(json!({ "type": "qris", "action": "pay", "reference_no": reference }))
+        .unwrap();
+}
+
+#[test]
+fn the_token_request_to_the_app_uses_the_real_clock() {
+    let mut app = App::with(hmac_config());
+    app.command(Command::AdvanceClock { seconds: 600 }).unwrap();
+    app.token = app.fetch_token();
+    pay(&mut app);
+    let due = app.due();
+    let request = latih_core::TokenRequest {
+        client_id: CLIENT_ID,
+        timestamp: due[0].headers.get("X-TIMESTAMP"),
+        signature: due[0].headers.get("X-SIGNATURE"),
+    };
+    latih_core::TokenVerifier::new(CLIENT_ID, PROVIDER_PUBLIC, None)
+        .unwrap()
+        .verify_token_request(&request, (app.now / 1000) as i64)
+        .unwrap();
+}
+
+#[test]
+fn a_clock_move_does_not_end_a_request_in_flight() {
+    let mut app = App::new();
+    pay(&mut app);
+    let due = app.due();
+    app.command(Command::AdvanceClock { seconds: 60 }).unwrap();
+    assert!(app.due().is_empty());
+    app.answer(due[0].id, 200, json!({ "responseCode": "2005200" }));
+    let view = app.view();
+    assert_eq!(view.callbacks[0].outcome, CallbackOutcome::Succeeded);
+    assert_eq!(app.sandbox.next_due(), None);
+}
+
+#[test]
+fn the_next_time_to_call_is_never_in_the_past() {
+    let mut app = App::new();
+    pay(&mut app);
+    let refused = app.command(Command::AdvanceClock { seconds: u64::MAX });
+    assert!(matches!(refused, Err(CommandError::Invalid(_))));
+    let due = app.due();
+    assert!(app.sandbox.next_due().is_none_or(|at| at > app.now));
+    app.answer(due[0].id, 500, json!({}));
+    assert!(app.due().is_empty());
+    assert!(app.sandbox.next_due().is_none_or(|at| at > app.now));
+}
+
+#[test]
+fn an_echoed_app_token_is_hidden_after_it_is_dropped() {
+    let mut app = App::with(hmac_config());
+    let reference = created(&mut app);
+    run(&mut app, "pay", &reference, Fault::Concurrent).unwrap();
+    let due = app.due();
+    let token = json!({ "accessToken": "app-token-one", "expiresIn": "900" });
+    app.answer(due[0].id, 200, token);
+    let due = app.due();
+    let echo =
+        json!({ "responseCode": "4015201", "responseMessage": "Invalid token app-token-one" });
+    // The first 401 drops the token; the others still carry it.
+    app.answer(due[0].id, 401, echo.clone());
+    app.answer(due[1].id, 401, echo.clone());
+    app.command(Command::AdvanceClock { seconds: 7200 })
+        .unwrap();
+    let due_again = app.due();
+    let token = json!({ "accessToken": "app-token-two", "expiresIn": "900" });
+    app.answer(due_again[0].id, 200, token);
+    // A late answer to a call that carried the first token.
+    app.answer(due[2].id, 401, echo);
+    let view = serde_json::to_string(&app.view()).unwrap();
+    assert!(!view.contains("app-token-"), "{view}");
+}
+
+#[test]
+fn every_request_counts_towards_the_rate_limit() {
+    let mut config = config();
+    config.limits.requests_per_minute = 3;
+    let mut app = App::with(config);
+    let unknown = app.signed("POST", "/x", b"{}");
+    assert_eq!(app.send(&unknown).0, 404);
+    let large = app.signed("POST", GENERATE, &vec![b'a'; 70_000]);
+    assert_eq!(app.send(&large).1["responseCode"], "4004700");
+    assert!(app.view().requests.last().unwrap().body.len() < 100);
+    assert_eq!(app.send(&unknown).0, 429);
+    assert_eq!(app.send(&large).0, 429);
+}
+
+#[test]
+fn a_log_entry_has_one_small_budget() {
+    let mut app = App::new();
+    let big = "h".repeat(3000);
+    let mut request = app.signed("POST", GENERATE, b"{}");
+    request.method = "M".repeat(3000);
+    for _ in 0..32 {
+        request.headers.push(&big, big.clone());
+    }
+    app.send(&request);
+    let view = app.view();
+    let entry = view.requests.last().unwrap();
+    assert!(entry.method.len() <= 64);
+    assert!(entry.headers.iter().all(|(n, _)| n.len() <= 64));
+    let size: usize = entry.headers.iter().map(|(n, v)| n.len() + v.len()).sum();
+    assert!(size <= 8192, "{size}");
+}
+
+#[test]
+fn only_known_headers_are_logged() {
+    let mut app = App::new();
+    let mut request = app.signed("POST", GENERATE, b"{}");
+    for name in ["Proxy-Authorization", "Cookie", "X-Api-Key"] {
+        request.headers.push(name, "own-credential");
+    }
+    app.send(&request);
+    let view = serde_json::to_string(&app.view()).unwrap();
+    assert!(!view.contains("own-credential"), "{view}");
+    assert!(view.contains("X-Api-Key"));
+    assert!(!format!("{:?}", request.headers).contains("own-credential"));
+}
+
+#[test]
+fn commands_and_deliveries_have_limits() {
+    let mut config = config();
+    config.limits.requests_per_minute = 20;
+    let mut app = App::with(config);
+    let reference = created(&mut app);
+    let mut sent = 0;
+    let mut refused = 0;
+    for _ in 0..1000 {
+        match run(&mut app, "notify", &reference, Fault::Concurrent) {
+            Ok(_) => sent += app.due().len(),
+            Err(_) => refused += 1,
+        }
+    }
+    assert_eq!(refused, 980);
+    assert!(sent <= 50, "{sent}");
+}
+
+#[test]
+fn a_forced_delay_has_a_maximum() {
+    let mut app = App::new();
+    let reply = Some(NextReply::Timeout { delay_ms: u64::MAX });
+    let refused = app.command(Command::NextReply { reply });
+    assert!(matches!(refused, Err(CommandError::Invalid(_))));
+}
+
+#[test]
+fn a_refused_signature_shows_the_string_to_sign() {
+    let mut app = App::new();
+    let mut request = app.signed("POST", GENERATE, b"{}");
+    request.headers.0[3].1 = "AAAA".into();
+    let (_, reply) = app.send(&request);
+    let shown = reply["additionalInfo"]["stringToSign"].as_str().unwrap();
+    let start = format!("POST:{GENERATE}:[hidden]:");
+    assert!(shown.starts_with(&start), "{shown}");
+
+    let mut request = token_request("{}");
+    request.headers.0[3].1 = "AAAA".into();
+    let (_, reply) = app.send(&request);
+    let expected = format!("{CLIENT_ID}|{TIMESTAMP}");
+    assert_eq!(reply["additionalInfo"]["stringToSign"], expected.as_str());
+}
+
+#[test]
+fn settings_can_change_and_the_state_stays() {
+    let mut config = config();
+    config.callback_base_url = None;
+    let mut app = App::with(config);
+    let reference = created(&mut app);
+    app.sandbox = serde_json::from_str(&serde_json::to_string(&app.sandbox).unwrap()).unwrap();
+    assert_eq!(app.sandbox.config().client_secret, SECRET);
+
+    let mut changed = app.sandbox.config().clone();
+    changed.transfer_accept_status = 201;
+    let refused = app.sandbox.set_config(changed.clone());
+    assert_eq!(refused, Err(ConfigError::TransferStatus));
+    assert_eq!(app.sandbox.config().transfer_accept_status, 202);
+
+    changed.transfer_accept_status = 200;
+    changed.callback_base_url = Some("http://localhost:4000".into());
+    app.sandbox.set_config(changed).unwrap();
+    app.json_command(json!({ "type": "qris", "action": "pay", "reference_no": reference }))
+        .unwrap();
+    assert!(app.due()[0].url.starts_with("http://localhost:4000/"));
+}
+
+#[test]
+fn only_allowed_hosts_are_targets() {
+    let mut config = config();
+    for url in [
+        "http://127.0.0.1:3000/notify",
+        "https://LOCALHOST/notify",
+        "http://[::1]:8/x",
+    ] {
+        assert!(config.allows_target(url), "{url}");
+    }
+    for url in [
+        "https://someone-else.example/notify",
+        "http://127.0.0.1.example/x",
+        "http://[::1].example/x",
+        "http://localhost:80@someone.example/x",
+        "http://localhost:80.example/x",
+        "ftp://localhost/x",
+    ] {
+        assert!(!config.allows_target(url), "{url}");
+    }
+    config.allowed_callback_hosts = vec!["shop.example".into()];
+    assert!(config.allows_target("https://shop.example/notify"));
+    assert!(!config.allows_target("http://127.0.0.1/x"));
+}
+
+/// Every list of the hosted limits, filled with long and awkward values.
+#[test]
+fn a_full_hosted_state_fits_in_two_megabytes() {
+    let mut config = config();
+    config.limits = Limits::hosted();
+    let limits = config.limits.clone();
+    config.callback_base_url = Some(format!("http://127.0.0.1:3000/{}", "u".repeat(1900)));
+    let mut app = App::with(config);
+    // Six bytes each once written as JSON.
+    let awkward = |length: usize| "\u{1}".repeat(length);
+    let headers = |request: &mut Request| {
+        for _ in 0..32 {
+            request.headers.push(&awkward(64), awkward(2048));
+        }
+    };
+    let call = |app: &mut App, path: &str, body: Value| {
+        app.now += 1_000;
+        let mut request = app.signed("POST", path, body.to_string().as_bytes());
+        headers(&mut request);
+        let (status, reply) = app.send(&request);
+        assert_eq!(status, 200, "{reply}");
+        reply
+    };
+    for _ in 0..limits.max_tokens {
+        app.now += 1_000;
+        app.fetch_token();
+    }
+    app.token = app.fetch_token();
+    for number in 0..limits.max_payments {
+        let partner = format!("{number:04}{}", awkward(60));
+        let order = json!({
+            "partnerReferenceNo": partner,
+            "amount": money("10000.00"),
+            "storeId": awkward(64),
+            "additionalInfo": { "padding": awkward(5000) },
+        });
+        let reply = call(&mut app, GENERATE, order);
+        let reference = reply["referenceNo"].as_str().unwrap();
+        app.json_command(json!({ "type": "qris", "action": "pay", "reference_no": reference }))
+            .unwrap();
+        for refund in 0..limits.max_refunds {
+            let body = json!({
+                "originalPartnerReferenceNo": partner,
+                "partnerRefundNo": format!("{number:04}{refund:04}{}", awkward(56)),
+                "refundAmount": money("1.00"),
+                "reason": awkward(256),
+            });
+            call(&mut app, "/v1.0/qr/qr-mpm-refund", body);
+        }
+    }
+    // Answer some calls with long text, then leave the rest in flight.
+    for _ in 0..limits.max_log {
+        app.now += 1_000;
+        for delivery in app.due() {
+            app.answer(delivery.id, 500, Value::String(awkward(5000)));
+        }
+    }
+    app.now += 60_000;
+    app.due();
+    let view = app.view();
+    assert_eq!(view.payments.len(), limits.max_payments);
+    assert_eq!(view.requests.len(), limits.max_log);
+    assert_eq!(view.callbacks.len(), limits.max_log);
+    assert_eq!(view.waiting_callbacks, limits.max_queue);
+    // The list of `X-EXTERNAL-ID` values is the one not full: add its worst.
+    let missing = limits.max_external_ids - limits.max_payments * (limits.max_refunds + 1);
+    let size = serde_json::to_string(&app.sandbox).unwrap().len() + missing * 160;
+    assert!(size < 2_000_000, "{size}");
 }

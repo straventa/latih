@@ -41,8 +41,28 @@ fn unusable_keys_fail_at_construction() {
     for (bad, error) in keys {
         assert_eq!(Verifier::rsa(bad, None).unwrap_err(), error);
         assert_eq!(Verifier::rsa(PUBLIC, Some(bad)).unwrap_err(), error);
-        assert_eq!(TokenVerifier::new(bad, None).unwrap_err(), error);
-        assert_eq!(TokenVerifier::new(PUBLIC, Some(bad)).unwrap_err(), error);
+        assert_eq!(TokenVerifier::new("app", bad, None).unwrap_err(), error);
+        assert_eq!(
+            TokenVerifier::new("app", PUBLIC, Some(bad)).unwrap_err(),
+            error
+        );
+    }
+}
+
+#[test]
+fn a_key_without_its_pem_lines_is_not_a_secret() {
+    let bare = |pem: &str| -> String { pem.lines().filter(|l| !l.starts_with("-----")).collect() };
+    let secrets = [
+        bare(PUBLIC),
+        bare(PRIVATE),
+        bare(SHORT),
+        format!("\"{}\"", bare(PUBLIC)),
+        format!("\u{feff}{PUBLIC}"),
+        format!("key: {PUBLIC}"),
+    ];
+    for bad in &secrets {
+        let found = Verifier::hmac(bad, None).err();
+        assert_eq!(found, Some(KeyError::SecretIsPem), "{bad}");
     }
 }
 
@@ -111,7 +131,7 @@ proptest! {
             timestamp: timestamp.as_deref(),
             signature: signature.as_deref(),
         };
-        let tokens = TokenVerifier::new(PUBLIC, None).unwrap();
+        let tokens = TokenVerifier::new(&path, PUBLIC, None).unwrap();
         prop_assert!(tokens.verify_token_request(&request, now).is_err());
         let signed = Signed::Symmetric {
             request: Request { method: &method, path: &path, body: &body },

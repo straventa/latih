@@ -16,6 +16,15 @@ struct Vectors {
     token_requests: Vec<TokenCase>,
     callbacks: Vec<CallbackCase>,
     explain: Vec<ExplainCase>,
+    secrets: Vec<SecretCase>,
+}
+
+#[derive(Deserialize)]
+struct SecretCase {
+    name: String,
+    note: String,
+    secret: String,
+    expect: String,
 }
 
 #[derive(Deserialize)]
@@ -93,6 +102,8 @@ struct TokenCase {
     name: String,
     note: String,
     client_id: String,
+    /// The one client accepted, if it is not `client_id`.
+    expected_client_id: Option<String>,
     timestamp: Option<String>,
     now: i64,
     has_next: bool,
@@ -190,6 +201,7 @@ fn names_are_unique_and_notes_cite_a_source() {
         .chain(v.token_requests.iter().map(|c| (&*c.name, &*c.note)))
         .chain(v.callbacks.iter().map(|c| (&*c.name, &*c.note)))
         .chain(v.explain.iter().map(|c| (&*c.name, &*c.note)))
+        .chain(v.secrets.iter().map(|c| (&*c.name, &*c.note)))
         .collect();
     let mut names = std::collections::HashSet::new();
     for (name, note) in all {
@@ -247,7 +259,9 @@ fn token_request_vectors() {
             assert_eq!(case.signature, Some(theirs), "{name}");
         }
         let next = case.has_next.then_some(next.as_str());
-        let verifier = TokenVerifier::new(&public("rsa"), next).unwrap();
+        let expected = case.expected_client_id.as_ref();
+        let expected = expected.unwrap_or(&case.client_id);
+        let verifier = TokenVerifier::new(expected, &public("rsa"), next).unwrap();
         let request = TokenRequest {
             client_id: &case.client_id,
             timestamp: case.timestamp.as_deref(),
@@ -297,6 +311,17 @@ fn callback_vectors() {
         };
         assert_eq!(found, case.expect, "{name}");
         assert_eq!(body, case.matched_body.map(String::into_bytes), "{name}");
+    }
+}
+
+#[test]
+fn secret_vectors() {
+    for case in vectors().secrets {
+        let found = match Verifier::hmac(&case.secret, None) {
+            Ok(_) => "Ok".into(),
+            Err(error) => format!("{error:?}"),
+        };
+        assert_eq!(found, case.expect, "{}", case.name);
     }
 }
 

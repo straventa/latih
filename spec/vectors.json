@@ -384,6 +384,19 @@
       "signed_with": null,
       "signed_string": null,
       "expect": "MissingTimestamp"
+    },
+    {
+      "name": "token-request-other-client",
+      "note": "assumption 37",
+      "client_id": "test-client",
+      "timestamp": "2026-01-15T10:00:00+07:00",
+      "now": 1768446000,
+      "has_next": false,
+      "signature": "hLCERHKLub7cX+qd0busSPjdrCkNgW/u2YstgNe/Mcskmkl2fXVD2+Q5kPyyt2viuAb2rMBdB6gNU8yvEkEHmTKxur1h3P8FJ8yodpIzJEp/ToquIrGGGmRxmMp9Fn5upzcjMr8J1w4nxwg08SsLqq3Wtm1QHw7oug/6NmPKrPKrVTEaVcyTkXV1yoEKgmaOZQgx+OC9UdvIfSDnPN2dpU10XFjb6I35h16qNgXs4trFoP7frbUVGudceENZ1gYGgKDRft4/cMi5XErnVtIDdN38GlM7z9BI++4V6gCMLzbeFpJPl64lhvWxYX60XBErpBGov2WEuqaf0HeuXfk0RA==",
+      "signed_with": "rsa",
+      "signed_string": "test-client|2026-01-15T10:00:00+07:00",
+      "expect": "WrongClientId",
+      "expected_client_id": "another-client"
     }
   ],
   "callbacks": [
@@ -1087,6 +1100,68 @@
       "encoding": "base64",
       "signature": "pkA32E/jnxNLhUCFWCF+8f3SH4MWulaa1C26lrDgnESYiBRen1Nfc5CgYGPYW686fdWZUC8MlRp1X252QQcepw==",
       "expect": "Unknown"
+    }
+  ],
+  "secrets": [
+    {
+      "name": "secret-plain",
+      "note": "assumption 36",
+      "secret": "test-client-secret-0123456789",
+      "expect": "Ok"
+    },
+    {
+      "name": "secret-base64-text",
+      "note": "assumption 36",
+      "secret": "dGVzdC1jbGllbnQtc2VjcmV0LTAxMjM0NTY3ODk=",
+      "expect": "Ok"
+    },
+    {
+      "name": "secret-blank",
+      "note": "assumption 36",
+      "secret": " \n",
+      "expect": "BlankSecret"
+    },
+    {
+      "name": "secret-public-pem",
+      "note": "assumption 36",
+      "secret": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0Djoj5TveSOaOp5NGwYm\nXh6KJBfN/ry1+MXxrvJ38eRg/K1kdHwMER9yKYlLNFtkKSAqliGuPC0JbdFKyhPT\n03efY+RFfr7+apLMWCKpoisu5Yyn08HrC/IDFn48lY6p0nirXV1T8xgeKA2CczXw\nz/5fp4cmjUWSchxw2p8xxvR8N2A6doLG+8v62wZX0XcJ1865YgYuWZC/Mejttno+\nuw+jD4xk62nTptRHD5pcjQfN80FC/s0kVEjNeRLYXtgz0j8iaQhWYEDq7KqjlU/y\npQf4sr6952lW+9iv+jxozzIaHWvwSebwHB5ZAa5O4G6cbZlCSy7QRib5YhyXH2sQ\n/wIDAQAB\n-----END PUBLIC KEY-----\n",
+      "expect": "SecretIsPem"
+    },
+    {
+      "name": "secret-pem-after-byte-order-mark",
+      "note": "assumption 36",
+      "secret": "\ufeff-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0Djoj5TveSOaOp5NGwYm\nXh6KJBfN/ry1+MXxrvJ38eRg/K1kdHwMER9yKYlLNFtkKSAqliGuPC0JbdFKyhPT\n03efY+RFfr7+apLMWCKpoisu5Yyn08HrC/IDFn48lY6p0nirXV1T8xgeKA2CczXw\nz/5fp4cmjUWSchxw2p8xxvR8N2A6doLG+8v62wZX0XcJ1865YgYuWZC/Mejttno+\nuw+jD4xk62nTptRHD5pcjQfN80FC/s0kVEjNeRLYXtgz0j8iaQhWYEDq7KqjlU/y\npQf4sr6952lW+9iv+jxozzIaHWvwSebwHB5ZAa5O4G6cbZlCSy7QRib5YhyXH2sQ\n/wIDAQAB\n-----END PUBLIC KEY-----\n",
+      "expect": "SecretIsPem"
+    },
+    {
+      "name": "secret-pem-after-other-text",
+      "note": "assumption 36",
+      "secret": "key: -----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0Djoj5TveSOaOp5NGwYm\nXh6KJBfN/ry1+MXxrvJ38eRg/K1kdHwMER9yKYlLNFtkKSAqliGuPC0JbdFKyhPT\n03efY+RFfr7+apLMWCKpoisu5Yyn08HrC/IDFn48lY6p0nirXV1T8xgeKA2CczXw\nz/5fp4cmjUWSchxw2p8xxvR8N2A6doLG+8v62wZX0XcJ1865YgYuWZC/Mejttno+\nuw+jD4xk62nTptRHD5pcjQfN80FC/s0kVEjNeRLYXtgz0j8iaQhWYEDq7KqjlU/y\npQf4sr6952lW+9iv+jxozzIaHWvwSebwHB5ZAa5O4G6cbZlCSy7QRib5YhyXH2sQ\n/wIDAQAB\n-----END PUBLIC KEY-----\n",
+      "expect": "SecretIsPem"
+    },
+    {
+      "name": "secret-public-key-without-pem-lines",
+      "note": "assumption 36",
+      "secret": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0Djoj5TveSOaOp5NGwYmXh6KJBfN/ry1+MXxrvJ38eRg/K1kdHwMER9yKYlLNFtkKSAqliGuPC0JbdFKyhPT03efY+RFfr7+apLMWCKpoisu5Yyn08HrC/IDFn48lY6p0nirXV1T8xgeKA2CczXwz/5fp4cmjUWSchxw2p8xxvR8N2A6doLG+8v62wZX0XcJ1865YgYuWZC/Mejttno+uw+jD4xk62nTptRHD5pcjQfN80FC/s0kVEjNeRLYXtgz0j8iaQhWYEDq7KqjlU/ypQf4sr6952lW+9iv+jxozzIaHWvwSebwHB5ZAa5O4G6cbZlCSy7QRib5YhyXH2sQ/wIDAQAB",
+      "expect": "SecretIsPem"
+    },
+    {
+      "name": "secret-public-key-in-quotes",
+      "note": "assumption 36",
+      "secret": "\"MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0Djoj5TveSOaOp5NGwYmXh6KJBfN/ry1+MXxrvJ38eRg/K1kdHwMER9yKYlLNFtkKSAqliGuPC0JbdFKyhPT03efY+RFfr7+apLMWCKpoisu5Yyn08HrC/IDFn48lY6p0nirXV1T8xgeKA2CczXwz/5fp4cmjUWSchxw2p8xxvR8N2A6doLG+8v62wZX0XcJ1865YgYuWZC/Mejttno+uw+jD4xk62nTptRHD5pcjQfN80FC/s0kVEjNeRLYXtgz0j8iaQhWYEDq7KqjlU/ypQf4sr6952lW+9iv+jxozzIaHWvwSebwHB5ZAa5O4G6cbZlCSy7QRib5YhyXH2sQ/wIDAQAB\"",
+      "expect": "SecretIsPem"
+    },
+    {
+      "name": "secret-public-key-in-lines",
+      "note": "assumption 36",
+      "secret": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0Djoj5TveSOaOp5NGwYm\nXh6KJBfN/ry1+MXxrvJ38eRg/K1kdHwMER9yKYlLNFtkKSAqliGuPC0JbdFKyhPT\n03efY+RFfr7+apLMWCKpoisu5Yyn08HrC/IDFn48lY6p0nirXV1T8xgeKA2CczXw\nz/5fp4cmjUWSchxw2p8xxvR8N2A6doLG+8v62wZX0XcJ1865YgYuWZC/Mejttno+\nuw+jD4xk62nTptRHD5pcjQfN80FC/s0kVEjNeRLYXtgz0j8iaQhWYEDq7KqjlU/y\npQf4sr6952lW+9iv+jxozzIaHWvwSebwHB5ZAa5O4G6cbZlCSy7QRib5YhyXH2sQ\n/wIDAQAB",
+      "expect": "SecretIsPem"
+    },
+    {
+      "name": "secret-private-key-without-pem-lines",
+      "note": "assumption 36",
+      "secret": "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQDQOOiPlO95I5o6nk0bBiZeHookF83+vLX4xfGu8nfx5GD8rWR0fAwRH3IpiUs0W2QpICqWIa48LQlt0UrKE9PTd59j5EV+vv5qksxYIqmiKy7ljKfTwesL8gMWfjyVjqnSeKtdXVPzGB4oDYJzNfDP/l+nhyaNRZJyHHDanzHG9Hw3YDp2gsb7y/rbBlfRdwnXzrliBi5ZkL8x6O22ej67D6MPjGTradOm1EcPmlyNB83zQUL+zSRUSM15Ethe2DPSPyJpCFZgQOrsqqOVT/KlB/iyvr3naVb72K/6PGjPMhoda/BJ5vAcHlkBrk7gbpxtmUJLLtBGJvliHJcfaxD/AgMBAAECggEABZP7Xu/9eQBO1GfYkZ3Dj11AFCFzH5zh6cKGa/ULk4ursXkvqhMx+49ybnxtav9RGpebAcnwh09+44CU1qmwpgdGr4ALqzk7SuhDLc/tPW6XY1zg7hemz/txa7vWrFGrE6avPeFkgKxSZSj00q33lTWE+HxIDcbMWomP2GYlXjqyvHP1xWwRzVXMOC6XxhjiYLw+qK7JLaWrwYtThqgnNa70LS6Q0pXBV9rgMCIR05Mh30Pt/84eh+jWvhe1WT4yi8Vq4AtZpNNxgVKkEWmQEuKF/bZlBwtzApJ3kJXbAHSpMXEC7Ds0z7/k7AaAM/S3mrFRAyE9PmyLkuHsSFuHMQKBgQD3GXy7VFCU0EIfIbT1n7HwtZ/L+24KiT+itq/5htIRQ5Oo0oC6sIxrKuqXCmfSEWHrD5AUEiE7BUp963y45Q4Lmob4SJSbonoSjBg2v9XhBrfYrDmNn5yfZBUc6N28qO8jFuVxu1phSTPkiVqmtcYS6uEAu+qudzuMAOFqER18CQKBgQDXuO7J7cZoNTh2Sgp53ITShJ0nTJ+MTIX7l+Mbp840rxzUjNfaFVrqXRDO1ZN22ZtGIWZwh9k120K/f9Buwb3whX3wdovh/PMsQQ4RD5CAd/liVhQGziuVzz/WFfl9TEVZYtgYyszCG6vNkuaBp2Ohp+nsoY2qMWxTp31Ne5f2xwKBgDoWJborsd2pr0F+PPnYlo3NRElBS7byWKE5bNitlsg0KIvxIA3C3t96cTccXReGuov1VptBP8qODdrX9rPINKsJolzPQw/q++NMR4znP7HsUF+A7O6b7MeTUVtAao+k7sJC6aD4t+BSwv4gQ80Ywf1EdawkgKCOqtLYiiTS7SlxAoGBAIs+vSwsxjg3ukVoj5CPjlDQ9xwJ8qa+MnHvXdJZI9qP+h0c+Ku1wySqhBHufKxn1DmVj6ktl0CTUmeIGkOT3YXmtR9Fdg+ellzHdUv/7vdt+dTG2VB3Pl0KFRucvZlqZQ1Ip1KBfWACOoiMvSuNn9sWJwHuWiI0msb4wwIDuFi7AoGAEITy+Pc7nsGVSzzrXkz9M5vcouFDmxb42Wj1VZUInUytxuTORwfNaJ42cpv7/RycNEz79Pm8eLH4BvdkSQ3O2TMgHaUfR3T2mEsae+9ap/AeYQYSQAAU2WeEQre+y6yj0WfMW8ooG/RnikFl01nJWuWWXCrmHnmfO8ULZMTy3xw=",
+      "expect": "SecretIsPem"
     }
   ]
 }
