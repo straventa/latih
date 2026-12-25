@@ -16,5 +16,8 @@
     "typescript": "7.1.2",
     "vitest": "4.1.12",
     "wrangler": "4.177.0"
+  },
+  "dependencies": {
+    "tldts": "7.6.10"
   }
 }

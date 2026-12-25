@@ -130,8 +130,9 @@ The hosted sandbox sends requests to addresses that strangers type in. It is bui
 - **Proof of ownership:** before the first callback, Latih reads `/.well-known/latih-challenge` on the target and expects the session's code. It is checked again each hour, and when the developer presses "Check now".
 - **Targets:** HTTPS on port 443, a public host name, no IP address, no redirect, and never the sandbox itself.
 - **Limits:** on sessions for each visitor, requests and callbacks for each session, body size, waiting time and stored entries. A session sends 500 callbacks at most in its day.
-- **One host, many sessions:** all sessions together ask one host for its challenge 20 times a minute at most. A Durable Object for each host name counts this and forgets it after the minute. Callbacks go only to a host that showed the session's code. Names under one domain are counted apart.
-- **Answers from the app:** only the status and the first 2 KB of a JSON body are kept.
+- **One host, many sessions:** all sessions together ask one host for its challenge 20 times a minute at most. A Durable Object for each host name counts this and forgets it after the minute. All names under one registrable domain (public suffix list) share a second limit of the same size. Callbacks go only to a host that showed the session's code.
+- **One session, many hosts:** a session makes 3 ownership checks a minute and 50 in its day at most, for "Check now" and for callbacks.
+- **Answers from the app:** only the status and a JSON body are read, up to 64 KB. The log keeps 2 KB.
 - **Off switch:** one setting stops all callbacks.
 
 ## Every page says it is a test

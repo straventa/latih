@@ -22,7 +22,7 @@ The address of a session is its only protection. Keep it to yourself.
 
 To get callbacks, your app must answer `GET https://<its host>/.well-known/latih-challenge` with the session's `challenge_code` and nothing else. This is checked before the first callback and again each hour. After a failed check the host is not asked again for one minute.
 
-A callback address must be `https` on port 443 with a public DNS name. IP addresses, local names, `workers.dev` and the sandbox itself are refused, redirects are not followed, the app has 5 seconds to answer, and only the status and the first 2 KB of a JSON answer are kept. A Worker cannot look up a name before calling it; Cloudflare [blocks names that resolve to private addresses](https://developers.cloudflare.com/workers/runtime-apis/fetch/#outbound-fetch-ip-protections).
+A callback address must be `https` on port 443 with a public DNS name. IP addresses, local names, `workers.dev` and the sandbox itself are refused, redirects are not followed, the app has 5 seconds to answer, and only the status and a JSON answer of up to 64 KB are read; the log keeps 2 KB of it. A Worker cannot look up a name before calling it; Cloudflare [blocks names that resolve to private addresses](https://developers.cloudflare.com/workers/runtime-apis/fetch/#outbound-fetch-ip-protections).
 
 ## Limits
 
@@ -32,10 +32,12 @@ A callback address must be `https` on port 443 with a public DNS name. IP addres
 | Requests to one session | 300 a minute, of which 120 SNAP requests and 120 commands |
 | Callbacks of one session | 60 a minute, and 500 in its day, token requests included |
 | Ownership checks of one host, by all sessions together | 20 a minute |
+| Ownership checks of one registrable domain (public suffix list), by all sessions together | 20 a minute |
+| Ownership checks by one session, for "Check now" and callbacks | 3 a minute, 50 in its day |
 | Request body | 64 KB |
 | Stored entries | `Limits::hosted()` of the simulator |
 
-There is no other limit for each day. The limit on checks is for one host name, so names under one domain are counted apart.
+There is no other limit for each day.
 
 ## Run it on your computer
 

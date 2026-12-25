@@ -5,6 +5,7 @@
 // therefore change the same state, and no change is lost.
 
 import { DurableObject } from "cloudflare:workers";
+import { getDomain } from "tldts";
 import { randomHex } from "./bytes";
 import type { Env } from "./env";
 import { rsaKeyPair } from "./keys";
@@ -23,6 +24,9 @@ const RECHECK_MS = 60 * 1000;
 const REQUESTS_PER_MINUTE = 300;
 /** A session lives one day, so this is its limit for the day. */
 export const CALLBACKS_PER_DAY = 500;
+/** Ownership checks of one session, so that naming many hosts floods none. */
+export const CHECKS_PER_SESSION_MINUTE = 3;
+export const CHECKS_PER_DAY = 50;
 
 const NO_PROOF = "the host does not show the session's code at /.well-known/latih-challenge";
 const OFF = "callbacks are switched off";
@@ -43,6 +47,8 @@ interface Stored {
   /** Callbacks sent so far. */
   sent: number;
   proof: { host: string; owned: boolean; at: number } | null;
+  /** Ownership checks made. `minute` is the one `inMinute` counts. */
+  checks?: { minute: number; inMinute: number; total: number };
 }
 
 interface Live {
@@ -349,6 +355,20 @@ export class Session extends DurableObject<Env> {
     return send(url, delivery);
   }
 
+  /** Counts one ownership check of this session, or says why there is none. */
+  private countCheck(stored: Stored, now: number): string | null {
+    const minute = Math.floor(now / 60_000);
+    const checks = stored.checks ?? { minute, inMinute: 0, total: 0 };
+    const inMinute = checks.minute === minute ? checks.inMinute : 0;
+    if (checks.total >= CHECKS_PER_DAY) return "this session has made all the ownership checks it may make in a day";
+    if (inMinute >= CHECKS_PER_SESSION_MINUTE) {
+      return "this session has made too many ownership checks; try again in a minute";
+    }
+    // Counted without an `await` in between, so that checks at once cannot pass.
+    stored.checks = { minute, inMinute: inMinute + 1, total: checks.total + 1 };
+    return null;
+  }
+
   /** `null` if the host is the developer's, else why nothing may be sent to it. */
   private async owns(live: Live, url: URL, fresh = false): Promise<string | null> {
     const { proof, code } = live.stored;
@@ -357,8 +377,15 @@ export class Session extends DurableObject<Env> {
     if (!fresh && proof?.host === host && now - proof.at < (proof.owned ? PROOF_MS : RECHECK_MS)) {
       return proof.owned ? null : NO_PROOF;
     }
-    if (!(await this.env.HOSTS.get(this.env.HOSTS.idFromName(host)).take())) {
-      return "this host has had too many ownership checks; try again in a minute";
+    const limited = this.countCheck(live.stored, now);
+    if (limited) return limited;
+    // The host, then everything under its registrable domain, as one owner can
+    // make any number of names there.
+    const domain = getDomain(host, { allowPrivateDomains: true }) ?? host;
+    for (const name of [host, `domain:${domain}`]) {
+      if (!(await this.env.HOSTS.get(this.env.HOSTS.idFromName(name)).take())) {
+        return "this host has had too many ownership checks; try again in a minute";
+      }
     }
     const owned = await showsCode(url.origin, code);
     live.stored.proof = { host, owned, at: now };
