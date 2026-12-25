@@ -1,0 +1,37 @@
+# Contributing
+
+## Docs first
+
+[`docs/contracts.md`](docs/contracts.md) and [`spec/`](spec/) are the authority. Every fact comes from a public document, and every choice the documents leave open is a numbered row in [`docs/assumptions.md`](docs/assumptions.md). If code needs something that is missing, change the document, the test and the code in the same commit. Never change an expected result only because the code gives another one.
+
+Do not copy specification text, and use nothing from private or company material.
+
+## Sign off your commits
+
+Every commit needs a sign-off under the [Developer Certificate of Origin](https://developercertificate.org/):
+
+```sh
+git commit -s
+```
+
+It adds `Signed-off-by: Your Name <you@example.com>` and says that you may give this work under the licence of the project, Apache 2.0.
+
+## Run the tests
+
+You need Rust (`rust-toolchain.toml` picks the tools), `openssl` and Node 20 or newer on `PATH`.
+
+```sh
+scripts/check.sh
+```
+
+It runs `fmt`, `clippy`, the tests, the WebAssembly build, a syntax check of the example app and, when `web/` exists, the web build. The checks on GitHub also run `cargo deny check`, `npm audit` and a secret scan.
+
+## Rules for changes
+
+- No `unsafe` code. Input from another program must never cause a panic.
+- Few dependencies, with permissive licences only.
+- Plain English in every message: what is wrong and what to do.
+- No secrets, real people or real companies in files. Use `.example` domains.
+- A change to verification code, test vectors or release workflows needs the owner's review.
+
+Security problems: see [SECURITY.md](SECURITY.md).
