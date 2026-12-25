@@ -4,7 +4,7 @@ Written 2026-12-25.
 
 ## The product in one line
 
-Latih sends your SNAP QRIS callback handler the callbacks that go wrong, on your laptop or in CI, and reports what your app did. It needs no bank account.
+Latih lets you practise Indonesian payments before going live: dynamic QRIS, virtual accounts, e-wallet and transfers, including the callbacks that go wrong. It needs no bank account.
 
 **First user:** a backend developer whose app receives `qr-mpm-notify` and cannot trigger a duplicate, late or forged callback on demand.
 
@@ -19,23 +19,14 @@ Latih sends your SNAP QRIS callback handler the callbacks that go wrong, on your
 | `latih check` | Test a callback handler and report pass or fail | M1 |
 | `latih explain` | Say why a signature is wrong | M1 |
 | `latih up` | Act as the provider: token, create QR, query, callback | M2 |
-| Web page | `latih explain` in a browser, on GitHub Pages | M3 |
+| Local page | The screens of `latih up`: pay, expire, fail, repeat a callback | M2 |
+| Public site | Full payment demo and signature checker in a browser, on GitHub Pages | M3 |
+| Hosted sandbox | The simulator without installing anything, for apps with a public address | M3 |
 | Libraries | Verify callbacks, sign requests, reuse tokens | Rust M1, then Node, Go, Java, PHP |
-
-A Cloudflare Worker is left out until someone asks. It could not reach an app on a developer's laptop.
 
 ## Architecture
 
-```
-crates/latih-core/   signatures, verifier, explain; no network, files or clock
-crates/latih/        the binary: check, explain, up
-crates/latih-wasm/   thin wrapper for the web page (M3)
-web/                static page (M3)
-profiles/*.toml     provider behaviour as data, each value with a public source
-spec/vectors.json   shared test cases for every language
-node/ go/ java/ php/   native libraries
-examples/           one receiver app per library
-```
+The parts and how they share one simulator are in [design.md](design.md).
 
 - **Each library is native code**, using the platform's own crypto. No bindings to the Rust core: the job is hashing, HMAC, RSA and joining strings, and native packages install anywhere.
 - **Three things keep languages in step:** every library passes `spec/vectors.json`, its example app passes `latih check`, and one table lists the same operations for all.
@@ -153,7 +144,8 @@ QR content is `LATIH-TEST-<reference>`, which no wallet can pay.
 | Risk | Rule |
 |---|---|
 | Used to send forged callbacks to a live system | `check` and `up` sign only with keys Latih made. Only loopback targets by default; others need `--allow-target` |
-| A web page reaching the local control routes | Check the `Host` header on every route, refuse requests with an `Origin` |
+| Another web page reaching the local control routes | Check the `Host` header on every route, refuse any `Origin` but Latih's own page |
+| The hosted sandbox used to attack others | Proof that the developer owns the target, limits, and an off switch; see [design.md](design.md) |
 | Control routes open on a network | Any other bind address needs a token |
 | Latih used to reach internal services | One outbound client: no redirects, no cloud metadata addresses, connect only to the address that was checked |
 | Secrets in CI logs | Hide tokens, signatures and secrets in every report |
@@ -171,9 +163,9 @@ Sizes compare the milestones with each other. They are not dates.
 |---|---|---|---|
 | **M0** Contract | S | Shared vectors, `Verifier`, better `explain`, open protocol questions settled, name and logo, CI | Core passes every vector, and each vector cites a public source or a numbered assumption |
 | **M1** Test my callback | M | `latih init`, `check` and `explain`, RSA mode, 11 scenarios, one good and several broken example apps, first public release | The good app passes, each broken app fails the right scenario, and the README works on a clean machine |
-| **M2** Whole payment offline | L | `latih up`, HMAC mode, the last 3 scenarios, container guide | A payment completes from an empty folder with no internet |
+| **M2** Whole payment offline | L | `latih up` with its page: QRIS, then virtual accounts, e-wallet and transfers; HMAC mode; the last 3 scenarios; container guide | A payment of each kind completes from an empty folder with no internet |
 | **Demand check** | S | 20 developers contacted by the owner, listing in Indonesian open source directories | 3 outside developers ran it, and 1 kept it in CI or found a real bug |
-| **M3** Web page | S | Signature checker, Indonesian and English | Same answers as the binary for every vector |
+| **M3** Public site and hosted sandbox | L | Payment demo, signature checker, Indonesian and English, Cloudflare Worker | Same answers as the binary for every vector; a hosted session completes a payment with an outside app |
 | **M4** Node | M | Library, `npx latih` | Installs into an empty project and passes `check` |
 | **M5** Go | S | Library and test helper | Same |
 | **M6** Java | M | Library, Spring example | Same, from Maven Central |
@@ -186,8 +178,8 @@ Sizes compare the milestones with each other. They are not dates.
 
 ## Not in scope
 
-- Virtual accounts, transfers, refunds, or typed clients for each bank
-- Real money, payable QR codes, or a hosted sandbox
+- Cards and gateways' own APIs outside SNAP, or typed clients for each bank, until someone asks
+- Real money or payable QR codes
 - Any claim of certification or approval
 - Mobile libraries, which would put secrets inside apps
 - Copied specification text, bank logos, or usage tracking
