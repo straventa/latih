@@ -36,7 +36,9 @@ fn a_payment_of_each_kind_completes() {
             .as_array()
             .unwrap()
             .iter()
-            .find(|a| a["action"] == "pay")
+            .find(|a| {
+                ["pay", "approve", "complete"].contains(&a["action"].as_str().unwrap_or_default())
+            })
             .unwrap_or_else(|| panic!("{product} cannot be paid"))
             .clone();
         pay["fault"] = Value::Null;

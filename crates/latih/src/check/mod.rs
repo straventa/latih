@@ -182,6 +182,9 @@ impl Scenario {
     }
 }
 
+/// The action that pays an order: QRIS and virtual account, e-wallet, transfer.
+const PAY: [&str; 3] = ["pay", "approve", "complete"];
+
 struct Run {
     product: ProductArg,
     sender: Sender,
@@ -216,7 +219,7 @@ impl Run {
         let payment = payment.ok_or(unknown)?;
         let pay = payment.actions.iter().find_map(|action| {
             let mut json = serde_json::to_value(action).ok()?;
-            (json["action"] == "pay").then(|| {
+            PAY.iter().any(|a| json["action"] == *a).then(|| {
                 json["fault"] = "dropped".into();
                 serde_json::from_value::<Command>(json).ok()
             })?
