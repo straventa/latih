@@ -1,9 +1,9 @@
 //! Signatures are checked against OpenSSL, not only against this crate.
 
+use latih_core::*;
 use proptest::prelude::*;
 use std::io::Write;
 use std::process::{Command, Stdio};
-use tiru_core::*;
 
 const TS: &str = "2026-01-15T10:00:00+07:00";
 const BODY: &[u8] = b"{\n  \"merchantName\": \"Kopi  \\\"A\\\" \\\\\",\n  \"n\": 1.0\n}";
@@ -77,7 +77,7 @@ fn empty_body_is_hashed_as_an_empty_string() {
 #[test]
 fn rsa_agrees_with_openssl() {
     let (private, public) = key_pair(2048);
-    let dir = std::env::temp_dir().join(format!("tiru-core-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("latih-core-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let key_file = dir.join("key.pem");
     std::fs::write(&key_file, &private).unwrap();

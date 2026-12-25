@@ -1,14 +1,14 @@
 # Product plan
 
-Written 2026-12-25. "Tiru" is a working name.
+Written 2026-12-25.
 
 ## The product in one line
 
-Tiru sends your SNAP QRIS callback handler the callbacks that go wrong, on your laptop or in CI, and reports what your app did. It needs no bank account.
+Latih sends your SNAP QRIS callback handler the callbacks that go wrong, on your laptop or in CI, and reports what your app did. It needs no bank account.
 
 **First user:** a backend developer whose app receives `qr-mpm-notify` and cannot trigger a duplicate, late or forged callback on demand.
 
-**What is new is the combination:** SNAP-shaped QRIS, not tied to one provider, offline, repeatable faults, and a pass/fail result that checks whether the order was credited once. Each part already exists somewhere, so Tiru must not claim to be the first SNAP sandbox or the first signature library.
+**What is new is the combination:** SNAP-shaped QRIS, not tied to one provider, offline, repeatable faults, and a pass/fail result that checks whether the order was credited once. Each part already exists somewhere, so Latih must not claim to be the first SNAP sandbox or the first signature library.
 
 **Demand is unproven.** No one has been found asking for this. The plan therefore puts the smallest useful piece in front of outside developers early.
 
@@ -16,10 +16,10 @@ Tiru sends your SNAP QRIS callback handler the callbacks that go wrong, on your 
 
 | Product | Job | Arrives |
 |---|---|---|
-| `tiru check` | Test a callback handler and report pass or fail | M1 |
-| `tiru explain` | Say why a signature is wrong | M1 |
-| `tiru up` | Act as the provider: token, create QR, query, callback | M2 |
-| Web page | `tiru explain` in a browser, on GitHub Pages | M3 |
+| `latih check` | Test a callback handler and report pass or fail | M1 |
+| `latih explain` | Say why a signature is wrong | M1 |
+| `latih up` | Act as the provider: token, create QR, query, callback | M2 |
+| Web page | `latih explain` in a browser, on GitHub Pages | M3 |
 | Libraries | Verify callbacks, sign requests, reuse tokens | Rust M1, then Node, Go, Java, PHP |
 
 A Cloudflare Worker is left out until someone asks. It could not reach an app on a developer's laptop.
@@ -27,9 +27,9 @@ A Cloudflare Worker is left out until someone asks. It could not reach an app on
 ## Architecture
 
 ```
-crates/tiru-core/   signatures, verifier, explain; no network, files or clock
-crates/tiru/        the binary: check, explain, up
-crates/tiru-wasm/   thin wrapper for the web page (M3)
+crates/latih-core/   signatures, verifier, explain; no network, files or clock
+crates/latih/        the binary: check, explain, up
+crates/latih-wasm/   thin wrapper for the web page (M3)
 web/                static page (M3)
 profiles/*.toml     provider behaviour as data, each value with a public source
 spec/vectors.json   shared test cases for every language
@@ -38,18 +38,18 @@ examples/           one receiver app per library
 ```
 
 - **Each library is native code**, using the platform's own crypto. No bindings to the Rust core: the job is hashing, HMAC, RSA and joining strings, and native packages install anywhere.
-- **Three things keep languages in step:** every library passes `spec/vectors.json`, its example app passes `tiru check`, and one table lists the same operations for all.
+- **Three things keep languages in step:** every library passes `spec/vectors.json`, its example app passes `latih check`, and one table lists the same operations for all.
 - **One version number and one release workflow** for everything.
 
 ## Libraries
 
 | Order | Language | Package |
 |---|---|---|
-| 1 | Rust | `tiru-core` |
-| 2 | Node and TypeScript | `tiru-snap` |
-| 3 | Go | `github.com/<owner>/tiru/go` |
-| 4 | Java 11+ | `tiru-snap` on Maven Central |
-| 5 | PHP | `tiru-snap` on Packagist, from a mirror repository |
+| 1 | Rust | `latih-core` |
+| 2 | Node and TypeScript | `latih-snap` |
+| 3 | Go | `github.com/<owner>/latih/go` |
+| 4 | Java 11+ | `latih-snap` on Maven Central |
+| 5 | PHP | `latih-snap` on Packagist, from a mirror repository |
 | Later | Python, .NET, others | when a named user asks |
 
 PHP is included because it has the most public SNAP code of any language found.
@@ -91,14 +91,14 @@ app.post("/v1.0/qr/qr-mpm-notify", express.raw({ type: "*/*" }), async (req, res
 
 An app that already credited a payment answers `2005200`. Answering `409` to a genuine retry would make the provider keep sending it.
 
-## `tiru check`
+## `latih check`
 
-`tiru init` writes test keys to `.tiru/` and prints the values the app needs. The app adds two test-only routes:
+`latih init` writes test keys to `.latih/` and prints the values the app needs. The app adds two test-only routes:
 
 - **create:** makes an unpaid order and returns `partnerReferenceNo`, `referenceNo` and `amount`
 - **probe:** returns `{"credits": 1}`, the number of times the order was credited
 
-| Scenario | Tiru sends | Payment is | App must |
+| Scenario | Latih sends | Payment is | App must |
 |---|---|---|---|
 | `paid` | one valid callback | paid | reply 2005200; 1 credit |
 | `bad-signature` | signed with another key | unpaid | 4015200; 0 credits |
@@ -121,41 +121,41 @@ An app that already credited a payment answers `2005200`. Answering `409` to a g
 - If `paid` fails, every other scenario is "not checked".
 - Without the probe, credit checks are "not checked", never "passed".
 - `dropped` is "not checked" when the app has no reconciliation route. The report says so.
-- A failure outranks "not checked". Exit 0: all passed or skipped on purpose. Exit 1: a check failed. Exit 2: Tiru could not run, or something was not checked.
+- A failure outranks "not checked". Exit 0: all passed or skipped on purpose. Exit 1: a check failed. Exit 2: Latih could not run, or something was not checked.
 
 ```
-$ tiru check
+$ latih check
   pass         paid               2005200, 1 credit
   pass         bad-signature      4015200, 0 credits
   FAIL         duplicate-new-id   expected 1 credit, got 2
                Make originalReferenceNo unique, not X-EXTERNAL-ID.
-  not checked  dropped            no reconciliation route in tiru.toml
+  not checked  dropped            no reconciliation route in latih.toml
 
 1 failed, 1 not checked. Unofficial test, not an ASPI or bank result.
 ```
 
 Reports also come as JSON and JUnit.
 
-## `tiru up`
+## `latih up`
 
 One process on `127.0.0.1:8520`, with state in memory.
 
 - **SNAP routes:** B2B token, create QR (47), query (51), and the callback it sends (52)
-- **Control routes** under `/_tiru`: pay, trigger a scenario, list requests and callbacks, move the clock, reset
-- **Keys:** Tiru creates the merchant key pair and secret. The app can register its own public key instead.
+- **Control routes** under `/_latih`: pay, trigger a scenario, list requests and callbacks, move the clock, reset
+- **Keys:** Latih creates the merchant key pair and secret. The app can register its own public key instead.
 - **Signature help:** a 401 names the mistake and shows the expected string, with the token hidden
-- **`tiru check` starts this provider itself** when a scenario needs one, and fails clearly if the port is taken
+- **`latih check` starts this provider itself** when a scenario needs one, and fails clearly if the port is taken
 
-QR content is `TIRU-TEST-<reference>`, which no wallet can pay.
+QR content is `LATIH-TEST-<reference>`, which no wallet can pay.
 
 ## Security rules
 
 | Risk | Rule |
 |---|---|
-| Used to send forged callbacks to a live system | `check` and `up` sign only with keys Tiru made. Only loopback targets by default; others need `--allow-target` |
+| Used to send forged callbacks to a live system | `check` and `up` sign only with keys Latih made. Only loopback targets by default; others need `--allow-target` |
 | A web page reaching the local control routes | Check the `Host` header on every route, refuse requests with an `Origin` |
 | Control routes open on a network | Any other bind address needs a token |
-| Tiru used to reach internal services | One outbound client: no redirects, no cloud metadata addresses, connect only to the address that was checked |
+| Latih used to reach internal services | One outbound client: no redirects, no cloud metadata addresses, connect only to the address that was checked |
 | Secrets in CI logs | Hide tokens, signatures and secrets in every report |
 | A report used as payment proof | "TEST - NOT A PAYMENT" in every output |
 | A stolen publishing account | Owner approval on each release, actions pinned by commit, no stored registry tokens |
@@ -170,11 +170,11 @@ Sizes compare the milestones with each other. They are not dates.
 | Milestone | Size | Contents | Done when |
 |---|---|---|---|
 | **M0** Contract | S | Shared vectors, `Verifier`, better `explain`, open protocol questions settled, name and logo, CI | Core passes every vector, and each vector cites a public source or a numbered assumption |
-| **M1** Test my callback | M | `tiru init`, `check` and `explain`, RSA mode, 11 scenarios, one good and several broken example apps, first public release | The good app passes, each broken app fails the right scenario, and the README works on a clean machine |
-| **M2** Whole payment offline | L | `tiru up`, HMAC mode, the last 3 scenarios, container guide | A payment completes from an empty folder with no internet |
+| **M1** Test my callback | M | `latih init`, `check` and `explain`, RSA mode, 11 scenarios, one good and several broken example apps, first public release | The good app passes, each broken app fails the right scenario, and the README works on a clean machine |
+| **M2** Whole payment offline | L | `latih up`, HMAC mode, the last 3 scenarios, container guide | A payment completes from an empty folder with no internet |
 | **Demand check** | S | 20 developers contacted by the owner, listing in Indonesian open source directories | 3 outside developers ran it, and 1 kept it in CI or found a real bug |
 | **M3** Web page | S | Signature checker, Indonesian and English | Same answers as the binary for every vector |
-| **M4** Node | M | Library, `npx tiru` | Installs into an empty project and passes `check` |
+| **M4** Node | M | Library, `npx latih` | Installs into an empty project and passes `check` |
 | **M5** Go | S | Library and test helper | Same |
 | **M6** Java | M | Library, Spring example | Same, from Maven Central |
 | **M7** PHP | M | Library, Laravel example, mirror repository | Same, from Packagist |

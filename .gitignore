@@ -1,6 +1,6 @@
 target/
 keys/
-.tiru/
-tiru.json
+.latih/
+latih.json
 .DS_Store
 *.log

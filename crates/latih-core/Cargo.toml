@@ -1,5 +1,5 @@
 [package]
-name = "tiru-core"
+name = "latih-core"
 description = "SNAP BI signatures: build, sign, verify and explain. No file or network access."
 version.workspace = true
 edition.workspace = true

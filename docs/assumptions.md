@@ -1,6 +1,6 @@
 # Assumptions
 
-Where the public SNAP documents are silent or disagree, Tiru picks one reading and lists it here.
+Where the public SNAP documents are silent or disagree, Latih picks one reading and lists it here.
 
 | No. | Question | Choice | Why |
 |---|---|---|---|
