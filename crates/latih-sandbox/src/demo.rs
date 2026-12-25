@@ -80,6 +80,9 @@ pub struct DemoApp {
     issued: VecDeque<(String, Millis)>,
     orders: VecDeque<DemoOrder>,
     counter: u64,
+    /// The mistakes of a careless app, on purpose: no signature check, and a
+    /// credit for every notice.
+    buggy: bool,
 }
 
 impl fmt::Debug for DemoApp {
@@ -109,12 +112,19 @@ impl DemoApp {
             issued: VecDeque::new(),
             orders: VecDeque::new(),
             counter: 0,
+            buggy: false,
         })
     }
 
     /// Follows a change of the provider's callback signing.
     pub fn set_signing(&mut self, signing: Signing) {
         self.config.callback_signing = signing;
+    }
+
+    /// Makes the app skip the signature check and credit an order for every
+    /// notice, to show why both checks matter.
+    pub fn set_buggy(&mut self, buggy: bool) {
+        self.buggy = buggy;
     }
 
     /// Oldest first.
@@ -159,7 +169,12 @@ impl DemoApp {
         let Some((_, service)) = services.iter().find(|(end, _)| route.ends_with(end)) else {
             return reply("00", 404, 0, json!({}));
         };
-        let body = match self.verify(delivery, path, now) {
+        let checked = if self.buggy {
+            Ok(json_of(&delivery.body))
+        } else {
+            self.verify(delivery, path, now)
+        };
+        let body = match checked {
             Ok(body) => body,
             Err((status, case)) => return reply(service, status, case, json!({})),
         };
@@ -184,41 +199,24 @@ impl DemoApp {
         now: Millis,
     ) -> (&'static str, Value, Option<DemoOrder>) {
         let own = format!("demo-{}", self.number(now));
-        let money = |amount: &str| json!({ "value": amount, "currency": "IDR" });
         let order = |product, amount: &String| {
-            Some(DemoOrder {
+            let (path, body) = create_request(product, &own, amount, now);
+            let order = DemoOrder {
                 product,
                 partner_reference_no: own.clone(),
                 reference_no: None,
                 amount: amount.clone(),
                 credits: 0,
-            })
+            };
+            (path, body, Some(order))
         };
         let query = |reference: &str, service: &str| json!({ "originalReferenceNo": reference, "serviceCode": service });
         match action {
-            DemoAction::CreateQris { amount } => (
-                "/v1.0/qr/qr-mpm-generate",
-                json!({
-                    "partnerReferenceNo": own,
-                    "amount": money(amount),
-                    "merchantId": MERCHANT_ID,
-                }),
-                order(Product::Qris, amount),
-            ),
+            DemoAction::CreateQris { amount } => order(Product::Qris, amount),
             DemoAction::QueryQris { reference_no } => {
                 ("/v1.0/qr/qr-mpm-query", query(reference_no, "47"), None)
             }
-            DemoAction::CreateVa { amount } => (
-                "/v1.0/transfer-va/create-va",
-                json!({
-                    "partnerServiceId": PARTNER_SERVICE_ID,
-                    "virtualAccountName": CUSTOMER_NAME,
-                    "trxId": own,
-                    "totalAmount": money(amount),
-                    "virtualAccountTrxType": "C",
-                }),
-                order(Product::Va, amount),
-            ),
+            DemoAction::CreateVa { amount } => order(Product::Va, amount),
             DemoAction::QueryVa { customer_no } => (
                 "/v1.0/transfer-va/status",
                 json!({
@@ -228,29 +226,11 @@ impl DemoApp {
                 }),
                 None,
             ),
-            DemoAction::CreateDebit { amount } => (
-                "/v1.0/debit/payment-host-to-host",
-                json!({
-                    "partnerReferenceNo": own,
-                    "amount": money(amount),
-                    "merchantId": MERCHANT_ID,
-                }),
-                order(Product::Debit, amount),
-            ),
+            DemoAction::CreateDebit { amount } => order(Product::Debit, amount),
             DemoAction::QueryDebit { reference_no } => {
                 ("/v1.0/debit/status", query(reference_no, "54"), None)
             }
-            DemoAction::CreateTransfer { amount } => (
-                "/v1.0/transfer-intrabank",
-                json!({
-                    "partnerReferenceNo": own,
-                    "amount": money(amount),
-                    "beneficiaryAccountNo": BENEFICIARY_ACCOUNT,
-                    "sourceAccountNo": SOURCE_ACCOUNT,
-                    "transactionDate": time::format(now),
-                }),
-                order(Product::Transfer, amount),
-            ),
+            DemoAction::CreateTransfer { amount } => order(Product::Transfer, amount),
             DemoAction::QueryTransfer { reference_no } => {
                 ("/v1.0/transfer/status", query(reference_no, "17"), None)
             }
@@ -434,13 +414,14 @@ impl DemoApp {
     /// Credits the order once, if `amount` is what it expects. A repeat is a
     /// success that changes nothing (A7).
     fn credit(&mut self, body: &Value, amount: &Value) -> Result<(), (u16, u8)> {
+        let buggy = self.buggy;
         let order = self.order(body).ok_or((404, 1))?;
         let paid = amount["value"].as_str().and_then(Money::parse);
         if amount["currency"] != "IDR" || paid.is_none() || paid != Money::parse(&order.amount) {
             return Err((404, 13));
         }
-        if order.credits == 0 {
-            order.credits = 1;
+        if order.credits == 0 || buggy {
+            order.credits = order.credits.saturating_add(1);
         }
         Ok(())
     }
@@ -508,6 +489,55 @@ impl DemoApp {
             }
         }
         reply("25", 200, 0, json!({ "virtualAccountData": data }))
+    }
+}
+
+/// The request that makes a payment of `product`: its path and body. `own` is
+/// the app's reference.
+pub(crate) fn create_request(
+    product: Product,
+    own: &str,
+    amount: &str,
+    now: Millis,
+) -> (&'static str, Value) {
+    let money = json!({ "value": amount, "currency": "IDR" });
+    match product {
+        Product::Qris => (
+            "/v1.0/qr/qr-mpm-generate",
+            json!({
+                "partnerReferenceNo": own,
+                "amount": money,
+                "merchantId": MERCHANT_ID,
+            }),
+        ),
+        Product::Va => (
+            "/v1.0/transfer-va/create-va",
+            json!({
+                "partnerServiceId": PARTNER_SERVICE_ID,
+                "virtualAccountName": CUSTOMER_NAME,
+                "trxId": own,
+                "totalAmount": money,
+                "virtualAccountTrxType": "C",
+            }),
+        ),
+        Product::Debit => (
+            "/v1.0/debit/payment-host-to-host",
+            json!({
+                "partnerReferenceNo": own,
+                "amount": money,
+                "merchantId": MERCHANT_ID,
+            }),
+        ),
+        Product::Transfer => (
+            "/v1.0/transfer-intrabank",
+            json!({
+                "partnerReferenceNo": own,
+                "amount": money,
+                "beneficiaryAccountNo": BENEFICIARY_ACCOUNT,
+                "sourceAccountNo": SOURCE_ACCOUNT,
+                "transactionDate": time::format(now),
+            }),
+        ),
     }
 }
 

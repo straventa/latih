@@ -10,7 +10,7 @@ mod sign;
 mod time;
 mod verify;
 
-pub use explain::{explain, Explanation, Key, Mistake};
+pub use explain::{diagnose, explain, Diagnosis, Explanation, Key, Mistake};
 pub use minify::{minify, UnterminatedString};
 pub use sign::{sign_hmac, sign_rsa, verify_hmac, verify_rsa, KeyError};
 pub use time::unix_seconds;
