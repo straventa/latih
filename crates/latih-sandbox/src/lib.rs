@@ -16,6 +16,7 @@ pub use crate::delivery::{Delivery, DeliveryId, DeliveryResult, Fault};
 pub use crate::demo::{DemoAction, DemoApp, DemoConfig, DemoOrder};
 pub use crate::http::{Headers, Request, Response};
 pub use crate::products::{debit, qris, transfer, va, Product};
+pub use crate::time::format as timestamp;
 pub use crate::view::{CallbackEntry, CallbackOutcome, Money, PaymentView, RequestEntry, View};
 
 use crate::core::Core;

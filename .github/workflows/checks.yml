@@ -1,0 +1,87 @@
+name: checks
+
+on:
+  push:
+    branches: [main, "ci/**"]
+  pull_request:
+  # New advisories appear without a change here. Only `dependencies` runs then.
+  schedule:
+    - cron: "41 4 * * 1"
+  # A release runs all of this first.
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  # On main every commit keeps its own run and result.
+  group: checks-${{ github.event_name }}-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || '' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  test:
+    name: test (${{ matrix.name }})
+    if: github.event_name != 'schedule'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86_64, os: ubuntu-24.04 }
+          - { name: linux-arm64, os: ubuntu-24.04-arm }
+          - { name: macos-arm64, os: macos-15 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # GitHub's arm image has a broken copy of this Rust version. Repairing it
+      # fails now and then, so take it away and let cargo install a whole one.
+      - if: runner.os == 'Linux' && runner.arch == 'ARM64'
+        run: rustup toolchain uninstall "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - run: scripts/check.sh
+
+  dependencies:
+    name: dependencies and secrets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: install cargo-deny and gitleaks
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          scripts/fetch-tool.sh https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-x86_64-unknown-linux-musl.tar.gz \
+            f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c "$RUNNER_TEMP/deny.tar.gz"
+          scripts/fetch-tool.sh https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
+            551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb "$RUNNER_TEMP/gitleaks.tar.gz"
+          tar -xzf "$RUNNER_TEMP/deny.tar.gz" -C "$RUNNER_TEMP/bin" --strip-components=1
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP/bin" gitleaks
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - run: cargo deny --locked check
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: "!cancelled()"
+        with:
+          node-version: "24"
+      - name: npm advisories
+        if: "!cancelled()"
+        run: |
+          for dir in web worker; do
+            if [ -f "$dir/package-lock.json" ]; then (cd "$dir" && npm audit --package-lock-only); fi
+          done
+      - name: secret scan of the whole history
+        if: "!cancelled()"
+        run: gitleaks git --redact --no-banner --verbose .

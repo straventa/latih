@@ -1,0 +1,99 @@
+name: release
+
+# Only a version tag starts this. Nothing is signed or uploaded before the owner
+# approves the `release` environment, and the release stays a draft until a
+# person publishes it.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: the tag is the version, on main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          version=$(awk -F'"' '/^version = / { print $2; exit }' Cargo.toml)
+          test "$GITHUB_REF_NAME" = "v$version"
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+  checks:
+    needs: gate
+    uses: ./.github/workflows/checks.yml
+
+  build:
+    name: build (${{ matrix.name }})
+    needs: [gate, checks]
+    strategy:
+      matrix:
+        include:
+          - { name: linux-x86_64, os: ubuntu-24.04 }
+          - { name: linux-arm64, os: ubuntu-24.04-arm }
+          - { name: macos-arm64, os: macos-15 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: runner.os == 'Linux' && runner.arch == 'ARM64'
+        run: rustup toolchain uninstall "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - name: build
+        run: |
+          if [ -f web/package.json ]; then scripts/build-web.sh; fi
+          cargo build --locked --release -p latih
+          mkdir dist
+          name="latih-${GITHUB_REF_NAME}-${{ matrix.name }}.tar.gz"
+          tar -czf "dist/$name" LICENSE README.md -C target/release latih
+          cd dist && shasum -a 256 "$name" > "$name.sha256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: latih-${{ matrix.name }}
+          path: dist
+          if-no-files-found: error
+
+  # Needs the owner's approval, then signs which workflow and commit made each
+  # file and makes a draft release.
+  draft:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: latih-*
+          path: dist
+          merge-multiple: true
+      - name: check the sums
+        run: |
+          cd dist
+          cat ./*.sha256 > SHA256SUMS
+          rm ./*.sha256
+          sha256sum --check --strict SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
+      - name: make a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --draft --prerelease \
+            --title "$GITHUB_REF_NAME" \
+            --notes "Early work. TEST - NOT A PAYMENT. Unofficial, not related to ASPI or any bank. Check where a file came from with: gh attestation verify FILE --repo $GH_REPO"

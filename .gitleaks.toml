@@ -1,0 +1,8 @@
+# Secret scan settings. The keys under spec/ were made for the test vectors and
+# protect nothing.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "test keys of the signature vectors"
+paths = ['''^spec/keys/''', '''^spec/vectors\.json$''']
