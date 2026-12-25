@@ -1,7 +1,8 @@
-/* Straventa tokens, copied from the design system. The only place with raw colours. */
+/* Straventa tokens, copied from the design system. The only place with raw colours.
+   Brand colours as of 2026-11-09: signal, accent, paper, navy and the dark surfaces. */
 :root {
   /* core surfaces */
-  --paper: #F4F5F7;
+  --paper: #FBFCFD;
   --paper-2: #ECEEF2;
   --surface: #FAFBFC;
   --surface-2: #F1F3F6;
@@ -17,15 +18,16 @@
   --hair-2: #EDEFF3;
 
   /* navy (dark brand surfaces) */
-  --navy: #16294D;
+  --navy: #1B1D26;
   --navy-2: #0F1D38;
   --on-navy: #ECEAE1;
   --on-navy-mute: #93A4C0;
 
   /* signal accent */
-  --signal: #3B4FE0;
-  --signal-700: #2C3AAB;
-  --signal-100: #E6E7FB; /* tint / focus ring */
+  --signal: #0D238B;
+  --signal-700: #091A68;
+  --signal-100: #E6E7FB; /* tint */
+  --focus-ring: var(--signal);
 
   /* warm + semantic */
   --clay: #B85A2E; /* illustration only — walled off from --warning's amber */
@@ -49,8 +51,8 @@
   --toast-ok: #6FD3A6;
 
   /* solid accent button — tracks --signal in light; --on-accent is the label */
-  --accent: #3B4FE0;
-  --accent-hover: #2C3AAB;
+  --accent: #0D238B;
+  --accent-hover: #091A68;
   --on-accent: #FFFFFF;
 
   /* cool neutral ramp */
@@ -107,16 +109,16 @@
 
 [data-theme="dark"] {
   /* core surfaces */
-  --paper: #0F1622;
+  --paper: #131319;
   --paper-2: #0B111B;
   --surface: #161E2C;
-  --surface-2: #1C2535;
-  --card: #1C2535;
+  --surface-2: #262533;
+  --card: #1B1D26;
 
   /* ink / text */
   --ink: #ECEAE1;
   --ink-2: #B7BCC7;
-  --ink-3: #939BAA; /* muted / hint — 5.6:1 on deepest dark card #1C2535, 4.69:1 on a hovered (6% ink tint) row on it (was #8A92A1 @ 4.19:1 on that row) */
+  --ink-3: #939BAA; /* muted / hint */
 
   /* lines */
   --hair: #2A3343;

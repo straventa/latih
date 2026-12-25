@@ -4,7 +4,7 @@ import { moment } from "../format.ts";
 import { currentLanguage, said, t, type Key } from "../i18n.ts";
 import { tokenForm } from "../token.ts";
 import { Locked, type HttpTransport } from "../transport.ts";
-import { alertBox, button, copyButton, field, h, pill, redraw, type Child } from "../ui.ts";
+import { alertBox, announce, button, code, copyButton, field, h, pill, redraw, type Child } from "../ui.ts";
 import { skeleton } from "./practise.ts";
 
 /** Names of `GET /_latih/keys` with a label here; others show their own name. */
@@ -50,9 +50,12 @@ export const connect: Screen = (main, app) => {
     try {
       await http!.post("target", { url });
       await load();
+      announce(url ? `${t("sendingTo")} ${url}` : t("noCallbackAddress"));
     } catch (error) {
       refusal = (error as Error).message;
       draw();
+      announce(said(refusal));
+      main.querySelector<HTMLElement>('[data-k="address"]')!.focus();
     }
   }
 
@@ -65,6 +68,7 @@ export const connect: Screen = (main, app) => {
       checked = { owned: false, reason: (error as Error).message };
     }
     draw();
+    announce(`${t(checked.owned ? "owned" : "notOwned")}. ${checked.reason ? said(checked.reason) : ""}`);
   }
 
   function value(name: string, label: string, text: string): HTMLElement {
@@ -77,14 +81,14 @@ export const connect: Screen = (main, app) => {
       "div",
       { className: "value" },
       h("p", { className: "label" }, label),
-      h("pre", { tabIndex: 0, attrs: { "aria-label": label } }, hidden ? "••••••••••••" : text),
+      code(label, `pre-${name}`, hidden ? "••••••••••••" : text),
       h(
         "div",
         { className: "actions" },
         SECRET.test(name)
           ? button(`show-${name}`, t(hidden ? "show" : "hide"), toggle, "ghost", { attrs: { "aria-label": `${t(hidden ? "show" : "hide")}: ${label}` } })
           : null,
-        copyButton(`copy-${name}`, t("copy"), text),
+        copyButton(`copy-${name}`, t("copy"), text, `${t("copy")}: ${label}`),
       ),
     );
   }
@@ -101,7 +105,7 @@ export const connect: Screen = (main, app) => {
     const host = URL.canParse(saved) ? new URL(saved).origin : null;
     return h(
       "section",
-      { className: "card" },
+      { className: "card", attrs: { "data-region": "callbacks" } },
       h("h2", {}, t("callbackAddress")),
       field(t("callbackInput"), input, t(code ? "addressHosted" : "addressLocal"), said(refusal)),
       h(
@@ -110,7 +114,7 @@ export const connect: Screen = (main, app) => {
         button("save", t("save"), () => void save(address.trim()), "accent"),
         saved ? button("remove", t("remove"), () => void save(null)) : null,
       ),
-      h("p", { className: "hint", attrs: { role: "status" } }, saved ? `${t("sendingTo")} ${saved}` : t("noCallbackAddress")),
+      h("p", { className: "hint" }, saved ? `${t("sendingTo")} ${saved}` : t("noCallbackAddress")),
       code === null
         ? null
         : [
@@ -121,7 +125,7 @@ export const connect: Screen = (main, app) => {
             h("div", { className: "actions" }, button("check-now", t("checkNow"), () => void check())),
             h(
               "div",
-              { id: "checked", className: "value", attrs: { "aria-live": "polite" } },
+              { id: "checked", className: "value" },
               checked
                 ? [
                     pill(checked.owned ? "ok" : "bad", t(checked.owned ? "owned" : "notOwned")),
@@ -156,7 +160,7 @@ export const connect: Screen = (main, app) => {
         "section",
         { className: "card" },
         value("base", t("baseAddress"), location.origin + app.root.replace(/\/$/, "")),
-        locked ? tokenForm(() => void load()) : null,
+        locked ? tokenForm(async () => (await load(), locked), draw) : null,
         failed ? alertBox(t("loadFailed"), button("retry", t("retry"), () => void load())) : null,
         keys ? values(keys) : failed || locked ? null : skeleton(),
       ),

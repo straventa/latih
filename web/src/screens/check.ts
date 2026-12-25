@@ -2,7 +2,7 @@
 import type { Screen } from "../app.ts";
 import { said, t } from "../i18n.ts";
 import { difference, header, parseRequest, signedParts } from "../request.ts";
-import { alertBox, button, field, h, pill, redraw } from "../ui.ts";
+import { alertBox, announce, button, code, field, h, pill, redraw } from "../ui.ts";
 import { loadWasm } from "../wasm.ts";
 import { explain, stringToSign } from "../wasm/latih_wasm.js";
 import { skeleton } from "./practise.ts";
@@ -43,6 +43,7 @@ export const check: Screen = (main) => {
   let failure = "";
   let result: Result | null = null;
   let ready = false;
+  let loadFailed = false;
 
   function run(): void {
     result = null;
@@ -50,11 +51,14 @@ export const check: Screen = (main) => {
     const pasted = parseRequest(request);
     if (!pasted) requestError = t("requestBad");
     else if (!header(pasted.headers, "X-SIGNATURE") || !header(pasted.headers, "X-TIMESTAMP")) requestError = t("needSignature");
-    if (!key.trim()) keyError = t("needKey");
+    // Cleared on every path; this copy lives for one check.
+    const used = key.trim();
+    key = "";
+    if (!used) keyError = t("needKey");
     if (pasted && !requestError && !keyError) {
       const parts = signedParts(pasted.method, pasted.path, pasted.headers);
       const body = new TextEncoder().encode(pasted.body);
-      const input = { ...parts, signature: header(pasted.headers, "X-SIGNATURE"), key: key.trim(), base_url: base.trim() || pasted.origin || null };
+      const input = { ...parts, signature: header(pasted.headers, "X-SIGNATURE"), key: used, base_url: base.trim() || pasted.origin || null };
       try {
         const found = JSON.parse(explain(JSON.stringify(input), body)) as Omit<Result, "expected">;
         let expected = "";
@@ -67,9 +71,24 @@ export const check: Screen = (main) => {
       } catch (error) {
         failure = (error as Error).message;
       }
-      key = "";
     }
     draw();
+    const invalid = requestError ? "request" : keyError ? "key" : null;
+    if (invalid) main.querySelector<HTMLElement>(`[data-k="${invalid}"]`)!.focus();
+    // TypeScript does not follow the assignment above.
+    const found = result as Result | null;
+    if (found) announce(found.valid ? t("valid") : `${t("invalid")}: ${said(found.message)}`);
+  }
+
+  /** Says in words where the two strings differ, which `<mark>` alone does not. */
+  function where(expected: string, signed: string): HTMLElement | null {
+    if (expected === signed) return null;
+    const one = difference(expected, signed);
+    const quoted = (text: string) => (text ? `"${text}"` : t("nothing"));
+    const after = quoted(one.start.slice(-24));
+    const right = quoted(one.middle);
+    const wrong = quoted(difference(signed, expected).middle);
+    return h("p", { id: "difference" }, `${t("differsAfter")} ${after}: ${t("correctHas")} ${right}, ${t("signedHas")} ${wrong}`);
   }
 
   function shown(found: Result): HTMLElement {
@@ -78,28 +97,36 @@ export const check: Screen = (main) => {
       const { start, middle, end } = other ? difference(text, other) : { start: text, middle: "", end: "" };
       return [
         h("h3", {}, label),
-        h("pre", { id, tabIndex: 0, attrs: { "aria-label": label } }, start, middle ? h("mark", {}, middle) : null, end),
+        Object.assign(code(label, id, start, middle ? h("mark", {}, middle) : null, end), { id }),
       ];
     };
     return h(
       "section",
-      { className: "card", id: "result", attrs: { "aria-live": "polite" } },
+      { className: "card", id: "result" },
       h("h2", {}, t("result")),
       pill(found.valid ? "ok" : "bad", t(found.valid ? "valid" : "invalid")),
       found.valid ? null : h("p", { className: "finding" }, said(found.message)),
       found.expected ? marked("expected", t("expectedString"), found.expected, found.signed) : null,
       found.signed ? marked("signed", t("signedString"), found.signed, found.expected) : null,
+      found.signed && found.expected ? where(found.expected, found.signed) : null,
     );
   }
 
   function draw(): void {
-    const text = h("textarea", { rows: 12, spellcheck: false, value: request, attrs: { "data-k": "request" } });
+    const text = h("textarea", { rows: 12, spellcheck: false, value: request, attrs: { "data-k": "request", "aria-required": "true" } });
     text.oninput = () => (request = text.value);
-    const secret = h("textarea", { rows: 3, spellcheck: false, autocomplete: "off", value: key, attrs: { "data-k": "key" } });
-    secret.oninput = () => (key = secret.value);
+    const secret = h("textarea", { rows: 3, spellcheck: false, autocomplete: "off", value: key, attrs: { "data-k": "key", "aria-required": "true" } });
+    secret.oninput = () => {
+      key = secret.value;
+      if (!key.includes("PRIVATE KEY")) return;
+      key = secret.value = "";
+      keyError = t("privateKeyRefused");
+      draw();
+      announce(keyError);
+    };
     const address = h("input", { type: "text", value: base, attrs: { "data-k": "base" } });
     address.oninput = () => (base = address.value);
-    const load = async () => {
+    const loadExample = async () => {
       request = await example();
       key = EXAMPLE_SECRET;
       draw();
@@ -110,7 +137,9 @@ export const check: Screen = (main) => {
       h("p", {}, t("checkerIntro")),
       h("p", { className: "note" }, t("checkerSafety")),
       !ready
-        ? skeleton()
+        ? loadFailed
+          ? alertBox(t("moduleFailed"), button("retry", t("retry"), load))
+          : skeleton()
         : h(
             "section",
             { className: "card" },
@@ -118,17 +147,28 @@ export const check: Screen = (main) => {
             field(t("request"), text, t("requestHint"), requestError),
             field(t("key"), secret, t("keyHint"), keyError),
             field(t("baseUrl"), address, t("baseUrlHint")),
-            h("div", { className: "actions" }, button("check", t("check"), run, "accent"), button("example", t("example"), () => void load())),
+            h("div", { className: "actions" }, button("check", t("check"), run, "accent"), button("example", t("example"), () => void loadExample())),
           ),
       result ? shown(result) : null,
     );
   }
 
-  draw();
-  void loadWasm().then(() => {
-    ready = true;
+  function load(): void {
+    loadFailed = false;
     draw();
-  });
+    void loadWasm().then(
+      () => {
+        ready = true;
+        draw();
+      },
+      () => {
+        loadFailed = true;
+        draw();
+      },
+    );
+  }
+
+  load();
   return () => {
     key = "";
   };

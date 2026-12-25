@@ -3,7 +3,7 @@ import { hundredths, moment, rupiah, snapAmount } from "./format.ts";
 import { currentLanguage, t, type Key } from "./i18n.ts";
 import { qrImage } from "./qr.ts";
 import type { Command, Payment } from "./types.ts";
-import { button, field, h, pill, type Child, type Tone } from "./ui.ts";
+import { announce, button, field, h, pill, type Child, type Tone } from "./ui.ts";
 
 const STATUS: Record<string, [Tone, Key]> = {
   "00": ["ok", "success"],
@@ -20,6 +20,29 @@ const STATUS: Record<string, [Tone, Key]> = {
 export function statusPill(status: string): HTMLElement {
   const [tone, key] = STATUS[status] ?? ["neutral", "pending"];
   return pill(tone, t(key));
+}
+
+/**
+ * Announces each later change of a payment's status, and of the times the demo
+ * shop credited it. The first call only remembers.
+ */
+export function watcher(): (payments: Payment[], credits?: (payment: Payment) => number) => void {
+  let seen: Map<string, string> | null = null;
+  return (payments, credits) => {
+    const now = new Map<string, string>();
+    for (const payment of payments) {
+      const count = credits?.(payment) ?? 0;
+      const value = `${payment.status} ${count}`;
+      now.set(payment.reference_no, value);
+      const before = seen?.get(payment.reference_no);
+      // A new payment that is still pending has nothing to tell.
+      if (!seen || before === value || (before === undefined && payment.status === "03")) continue;
+      const [, key] = STATUS[payment.status] ?? ["neutral", "pending"];
+      const amount = payment.amount === null ? "" : ` ${rupiah(payment.amount)}`;
+      announce(`${t("payment")}${amount}: ${t(key as Key)}.${credits ? ` ${t("credits")}: ${count}.` : ""}`);
+    }
+    seen = now;
+  };
 }
 
 const ACTIONS: Record<string, Key> = { complete: "complete", pay: "pay", approve: "approve", reject: "reject", fail: "fail", expire: "expire", refund: "refund", notify: "notify" };
@@ -111,8 +134,8 @@ function virtualAccount(payment: Payment, state: PhoneState): Child[] {
   ];
 }
 
-function approval(payment: Payment): Child[] {
-  return [h("h3", {}, t("approveTitle")), h("p", {}, t("merchant")), money(payment.amount), statusPill(payment.status)];
+function approval(payment: Payment, titled: boolean): Child[] {
+  return [titled ? h("h3", {}, t("approveTitle")) : null, h("p", {}, t("merchant")), money(payment.amount), statusPill(payment.status)];
 }
 
 function transfer(payment: Payment): Child[] {
@@ -133,16 +156,17 @@ function transfer(payment: Payment): Child[] {
   ];
 }
 
-export function phone(payment: Payment, press: Press, state: PhoneState, payPage?: string, only?: string[]): HTMLElement {
+/** `titled` is off where the page's own heading says the same. */
+export function phone(payment: Payment, press: Press, state: PhoneState, payPage?: string, only?: string[], titled = true): HTMLElement {
   const screen = {
     qris: () => qris(payment),
     va: () => virtualAccount(payment, state),
-    debit: () => approval(payment),
+    debit: () => approval(payment, titled),
     transfer: () => transfer(payment),
   }[payment.product]();
   return h(
     "div",
-    { className: "phone" },
+    { className: "phone", attrs: { "data-region": "phone" } },
     screen,
     actions(payment, press, state, only),
     payment.expires_at && payment.status === "03"

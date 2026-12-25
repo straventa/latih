@@ -140,7 +140,8 @@ test("expire, next reply, clock and reset", async ({ page }) => {
   await expect(status(page)).toHaveText("Expired");
   await page.getByLabel("Next reply to your app").selectOption({ label: "500 error" });
   await press(page, "Create payment");
-  await expect(page.getByRole("alert")).toContainText("That did not work");
+  await expect(page.locator(".alert")).toContainText("That did not work");
+  await expect(page.locator("#announcer")).toContainText("That did not work");
   await press(page, "Reset");
   await expect(page.getByText("No payments yet")).toBeVisible();
 });

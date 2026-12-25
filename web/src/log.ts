@@ -3,7 +3,7 @@ import { moment } from "./format.ts";
 import { currentLanguage, said, t, type Key } from "./i18n.ts";
 import { curl, signedParts } from "./request.ts";
 import type { CallbackEntry, RequestEntry, View } from "./types.ts";
-import { copyButton, h, icon, pill, type Child, type Tone } from "./ui.ts";
+import { code, copyButton, h, icon, pill, type Child, type Tone } from "./ui.ts";
 import { stringToSign } from "./wasm/latih_wasm.js";
 
 const OUTCOMES: Record<CallbackEntry["outcome"], [Tone, Key]> = {
@@ -26,10 +26,10 @@ function signedString(method: string, path: string, headers: [string, string][],
   }
 }
 
-function block(label: Key, text: string, note?: Key): Child[] {
+function block(id: string, label: Key, text: string, note?: Key): Child[] {
   return [
     h("h4", {}, t(label)),
-    h("pre", { tabIndex: 0, attrs: { "aria-label": t(label) } }, text),
+    code(t(label), `${label}-${id}`, text),
     note ? h("p", { className: "hint" }, t(note)) : null,
   ];
 }
@@ -66,8 +66,19 @@ function fromRequest(entry: RequestEntry, base: string, index: number): Item {
   };
 }
 
-function fromCallback(entry: CallbackEntry): Item {
+/** Why a callback got no answer from the app, or "" if it got one or waits. */
+export function reason(entry: CallbackEntry): string {
+  const unanswered = entry.outcome !== "waiting" && entry.outcome !== "succeeded" && entry.status === null;
+  return unanswered ? said(entry.answer) : "";
+}
+
+/** The outcome of a callback, with the status the app answered. */
+export function outcomePill(entry: CallbackEntry): HTMLElement {
   const [tone, key] = OUTCOMES[entry.outcome];
+  return pill(tone, entry.status ? `${t(key)} ${entry.status}` : t(key));
+}
+
+function fromCallback(entry: CallbackEntry): Item {
   let path = entry.url;
   try {
     const url = new URL(entry.url);
@@ -84,13 +95,14 @@ function fromCallback(entry: CallbackEntry): Item {
     path,
     headers: entry.headers,
     body: entry.body,
-    badge: pill(tone, entry.status ? `${t(key)} ${entry.status}` : t(key)),
+    badge: outcomePill(entry),
     notes: [
       entry.fault ? h("p", { className: "tag" }, t(faultKey(entry.fault))) : null,
       entry.attempt > 1 ? h("p", { className: "hint" }, `${t("attempt")} ${entry.attempt}`) : null,
       entry.next_retry_at
         ? h("p", { className: "hint" }, `${t("nextRetry")} ${moment(entry.next_retry_at, currentLanguage())}`)
         : null,
+      reason(entry) ? h("p", { className: "error" }, reason(entry)) : null,
     ],
     answer: entry.answer,
     curl: entry.curl,
@@ -118,10 +130,10 @@ function row(item: Item): HTMLElement {
       h("p", { className: "hint" }, moment(item.at, currentLanguage())),
       item.toApp ? h("p", { className: "mono wrap" }, item.address) : null,
       item.notes,
-      block("headers", item.headers.map(([n, v]) => `${n}: ${v}`).join("\n")),
-      block("body", item.body || t("noBody")),
-      signed === null ? null : block("stringToSign", signed, "stringNote"),
-      block("answer", item.answer),
+      block(item.id, "headers", item.headers.map(([n, v]) => `${n}: ${v}`).join("\n")),
+      block(item.id, "body", item.body || t("noBody")),
+      signed === null ? null : block(item.id, "stringToSign", signed, "stringNote"),
+      block(item.id, "answer", item.answer),
       item.curl ? copyButton(`curl-${item.id}`, t("copyCurl"), item.curl) : null,
     ),
   );

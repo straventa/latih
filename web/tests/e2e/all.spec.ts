@@ -224,10 +224,11 @@ test("a simulator that stops answering is said so, with a retry", async ({ page 
   page.removeAllListeners("console");
   await page.route("**/_latih/view", (route) => route.abort());
   await page.goto(LOCAL);
-  await expect(page.getByRole("alert")).toContainText("Could not reach the simulator.");
+  await expect(page.locator(".alert")).toContainText("Could not reach the simulator.");
+  await expect(page.locator("#announcer")).toContainText("Could not reach the simulator.");
   await page.unroute("**/_latih/view");
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.locator(".alert")).toHaveCount(0);
 });
 
 test("a simulator that wants a token is given one, and remembers it", async ({ page }) => {

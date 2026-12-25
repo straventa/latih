@@ -6,9 +6,10 @@ import { live, type Live } from "../live.ts";
 import { faultKey } from "../log.ts";
 import { phone, statusPill } from "../phone.ts";
 import type { Command } from "../types.ts";
-import { alertBox, h, icon, pill, redraw, type Child } from "../ui.ts";
+import { alertBox, announce, button, code, h, icon, pill, redraw, type Child } from "../ui.ts";
 import { skeleton } from "./practise.ts";
 
+const REPOSITORY = "https://github.com/straventa/latih";
 const DOES: Key[] = ["doesQris", "doesVa", "doesDebit", "doesTransfer", "doesFaults"];
 const NOT: Key[] = ["notMoney", "notCertified", "notChecked", "notLive"];
 
@@ -18,43 +19,59 @@ export const home: Screen = (main, app) => {
   let failed = false;
   let stopped = false;
   const state: Live = live(app, draw);
-  void app.demo()!.then(async (made) => {
-    demo = made;
+
+  async function start(): Promise<void> {
+    failed = false;
     try {
-      reference = (await made.create("qris", "25.000")) ?? "";
+      demo = await app.demo()!;
+      reference = (await demo.create("qris", "25.000")) ?? "";
     } catch {
       failed = true;
     }
     if (!stopped) await state.refresh();
     if (!stopped) draw();
-  });
+  }
 
   async function press(command: Command): Promise<void> {
     await state.run(command);
-    main.querySelector(".outcome")?.scrollIntoView({ block: "nearest" });
+    const made = main.querySelector(".outcome");
+    made?.scrollIntoView({ block: "nearest" });
+    const result = made?.querySelector(".result")?.textContent;
+    if (result) announce(result);
+  }
+
+  /** A "paid" callback with a bad signature for a new, unpaid order. */
+  async function forge(): Promise<void> {
+    reference = (await demo!.create("qris", "25.000")) ?? "";
+    await press({ type: "qris", action: "notify", reference_no: reference, fault: "bad_signature" });
   }
 
   /** What the app got after the customer acted: the status and the callback. */
   function outcome(status: string, credits: number): Child {
     const callback = state.view!.callbacks.at(-1);
-    if (!callback) return null;
+    if (!callback || !callback.body.includes(reference)) return null;
     const signature = callback.headers.filter(([name]) => /^x-(timestamp|signature)$/i.test(name));
+    const result = callback.fault ? "homeForged" : status === "00" && credits === 1 ? "homeCredited" : "homeNotCredited";
     return h(
       "div",
-      { className: "outcome", attrs: { "aria-live": "polite" } },
+      { className: "outcome", attrs: { "data-region": "outcome" } },
       h("h3", {}, t("appSees")),
+      h("p", { className: "result" }, t(result)),
+      callback.fault
+        ? h("a", { href: `${app.root}#/practise`, attrs: { "data-app": "", "data-k": "full" } }, t("tryPractise"))
+        : button("forge", t("tryForged"), () => void forge()),
       statusPill(status),
       h("p", { className: "mono wrap" }, `POST ${new URL(callback.url).pathname}`),
       pill(callback.outcome === "succeeded" ? "ok" : "bad",
         `${callback.fault ? t(faultKey(callback.fault)) : "Callback"} ${callback.status ?? ""}`),
-      h("pre", { tabIndex: 0, attrs: { "aria-label": t("headers") } }, signature.map(([n, v]) => `${n}: ${v}`).join("\n")),
+      code(t("headers"), "home-headers", signature.map(([n, v]) => `${n}: ${v}`).join("\n")),
       h("p", {}, `${t("credits")}: ${credits}`),
     );
   }
 
   function working(): Child[] | Child {
     const payment = state.view?.payments.find((p) => p.reference_no === reference);
-    if (failed || state.loadError) return alertBox(t("loadFailed"));
+    if (failed || state.loadError) return alertBox(t("loadFailed"), button("retry", t("retry"), () => void start()));
     if (!payment || !demo) return skeleton();
     const credits = demo.orders().find((o) => o.partner_reference_no === payment.partner_reference_no)?.credits ?? 0;
     return [
@@ -76,10 +93,15 @@ export const home: Screen = (main, app) => {
           {},
           h("h1", {}, t("heroTitle")),
           h("p", { className: "lead" }, t("heroLead")),
+        ),
+        h("div", { className: "card preview" }, [working()].flat()),
+        // After the demo on a narrow screen, so that Pay is on the first one.
+        h(
+          "div",
+          {},
           h("p", {}, h("a", { className: "button ghost", href: `${app.root}#/practise`, attrs: { "data-app": "", "data-k": "open" } }, t("tryPractise"))),
           h("ul", { className: "trust" }, (["trustNoAccount", "trustTestKeys", "trustOpen"] as Key[]).map((key) => h("li", {}, icon("check"), t(key)))),
         ),
-        h("div", { className: "card preview" }, [working()].flat()),
       ),
       h("section", { className: "band" }, h("h2", {}, t("doesTitle")), list(DOES)),
       h(
@@ -87,15 +109,17 @@ export const home: Screen = (main, app) => {
         { className: "band" },
         h("h2", {}, t("installTitle")),
         h("p", {}, t("installNote")),
-        h("pre", { tabIndex: 0 }, "cargo install --path crates/latih"),
+        code(t("installTitle"), "install", `git clone ${REPOSITORY}\ncd latih\ncargo install --locked --path crates/latih`),
+        h("p", {}, h("a", { href: REPOSITORY, attrs: { "data-k": "source" } }, t("sourceCode"))),
         h("p", {}, t("installThen")),
-        h("pre", { tabIndex: 0 }, "latih up"),
+        code(t("installTitle"), "first", "latih init\nlatih up"),
       ),
       h("section", { className: "band" }, h("h2", {}, t("notTitle")), list(NOT)),
     );
   }
 
   draw();
+  void start();
   return () => {
     stopped = true;
     state.stop();

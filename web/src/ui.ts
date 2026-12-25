@@ -56,24 +56,44 @@ export function pill(tone: Tone, label: string): HTMLElement {
   return h("span", { className: `pill ${tone}` }, h("span", { className: "dot", attrs: { "aria-hidden": "true" } }), label);
 }
 
+/** No `role="alert"`: a redraw would say it again. `redraw` announces it once. */
 export function alertBox(message: string, ...action: Child[]): HTMLElement {
-  return h("div", { className: "alert", attrs: { role: "alert" } }, icon("alert"), h("span", {}, message), ...action);
+  return h("div", { className: "alert" }, icon("alert"), h("span", {}, message), ...action);
 }
+
+let pending: string[] = [];
+
+/** Says `message` to a screen reader, through one region that no redraw touches. */
+export function announce(message: string): void {
+  const region = document.getElementById("announcer")!;
+  if (!pending.length) {
+    region.textContent = "";
+    // Filled a moment later, so that the same words are said again.
+    setTimeout(() => {
+      region.textContent = pending.join(" ");
+      pending = [];
+    }, 50);
+  }
+  pending.push(message);
+}
+
+let shown: ReturnType<typeof setTimeout> | undefined;
 
 /** Says something to a screen reader and shows it for a moment. */
 export function toast(message: string): void {
   const region = document.getElementById("toast")!;
   region.textContent = message;
-  setTimeout(() => (region.textContent = ""), 4000);
+  clearTimeout(shown);
+  shown = setTimeout(() => (region.textContent = ""), 4000);
 }
 
-export function copyButton(key: string, label: string, text: string): HTMLButtonElement {
+export function copyButton(key: string, label: string, text: string, name?: string): HTMLButtonElement {
   const copy = () =>
     navigator.clipboard.writeText(text).then(
       () => toast(t("copied")),
       () => toast(t("copyFailed")),
     );
-  const made = button(key, label, () => void copy());
+  const made = button(key, label, () => void copy(), "ghost", name ? { attrs: { "aria-label": name } } : {});
   made.prepend(icon("copy"));
   return made;
 }
@@ -149,15 +169,42 @@ export function segmented(
   );
 }
 
-/** Draws `parts` in `root` and keeps focus and open details where they were. */
+/** A box of code or data, which the keyboard can scroll and a reader can name. */
+export function code(label: string, key: string, ...content: Child[]): HTMLElement {
+  return h("pre", { tabIndex: 0, attrs: { role: "group", "aria-label": label, "data-k": key } }, ...content);
+}
+
+/**
+ * Draws `parts` in `root`. Focus, open details and scrolled boxes stay where
+ * they were, and a new alert is announced.
+ */
 export function redraw(root: HTMLElement, ...parts: Child[]): void {
-  const focused = root.contains(document.activeElement)
-    ? document.activeElement!.getAttribute("data-k")
-    : null;
+  const active = document.activeElement;
+  const inside = active !== root && root.contains(active);
+  const focused = inside ? active!.getAttribute("data-k") : null;
+  const region = inside ? active!.closest("[data-region]")?.getAttribute("data-region") : null;
   const open = new Set([...root.querySelectorAll("details[open]")].map((d) => d.getAttribute("data-d")));
+  const alerts = () => [...root.querySelectorAll(".alert span")].map((a) => a.textContent!);
+  const known = new Set(alerts());
+  const scrolled = [...root.querySelectorAll("pre[data-k]")].map((p) => [p.getAttribute("data-k"), p.scrollTop] as const);
   root.replaceChildren(...parts.filter((p): p is Node | string => !!p));
   for (const details of root.querySelectorAll("details")) {
     if (open.has(details.getAttribute("data-d"))) details.open = true;
   }
-  if (focused) root.querySelector<HTMLElement>(`[data-k="${focused}"]`)?.focus({ preventScroll: true });
+  for (const [key, top] of scrolled) {
+    const box = top ? root.querySelector(`pre[data-k="${key}"]`) : null;
+    if (box) box.scrollTop = top;
+  }
+  for (const message of alerts()) if (!known.has(message)) announce(message);
+  if (!inside) return;
+  const same = focused ? root.querySelector<HTMLElement>(`[data-k="${focused}"]`) : null;
+  if (same) return same.focus({ preventScroll: true });
+  // The control is gone, as after Pay: the heading of its part of the screen.
+  const heading =
+    (region ? root.querySelector<HTMLElement>(`[data-region="${region}"] :is(h2, h3)`) : null) ??
+    root.querySelector<HTMLElement>("h1");
+  if (heading) {
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }
 }

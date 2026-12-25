@@ -3,11 +3,11 @@ import type { Demo } from "../demo.ts";
 import { moment, rupiah, snapAmount } from "../format.ts";
 import { currentLanguage, said, t, type Key } from "../i18n.ts";
 import { live, type Live } from "../live.ts";
-import { faultKey, timeline } from "../log.ts";
-import { facts, PAYS, phone, statusPill, type PhoneState } from "../phone.ts";
+import { faultKey, outcomePill, reason, timeline } from "../log.ts";
+import { facts, PAYS, phone, statusPill, watcher, type PhoneState } from "../phone.ts";
 import { tokenForm } from "../token.ts";
 import type { Command, Payment, Product, Signing, View } from "../types.ts";
-import { alertBox, button, field, h, icon, redraw, segmented, select, type Child } from "../ui.ts";
+import { alertBox, announce, button, code, field, h, icon, redraw, segmented, select, type Child } from "../ui.ts";
 
 const PRODUCTS: Product[] = ["qris", "va", "debit", "transfer"];
 
@@ -43,14 +43,29 @@ const chosen = {
 export const practise: Screen = (main, app) => {
   let demo: Demo | null = null;
   let amountError = "";
+  const watch = watcher();
+  const credits = (payment: Payment) =>
+    demo?.orders().find((o) => o.partner_reference_no === payment.partner_reference_no)?.credits ?? 0;
   const state: Live = live(app, draw, (view) => {
     const clock = main.querySelector("#clock");
     if (clock) clock.textContent = moment(view.now, currentLanguage());
+    watch(view.payments, demo ? credits : undefined);
   });
-  void app.demo()?.then((made) => {
-    demo = made;
-    draw();
-  });
+  const wantDemo = () =>
+    void app.demo()?.then(
+      (made) => {
+        demo = made;
+        draw();
+      },
+      // The fetch of the view says it.
+      () => {},
+    );
+  const retry = () => void state.refresh().then(wantDemo);
+  wantDemo();
+  // The order of the parts differs between one column and two.
+  const wide = matchMedia("(min-width: 1024px)");
+  const relayout = () => draw();
+  wide.addEventListener("change", relayout);
 
   function press(command: Command): void {
     const fault = "fault" in command && chosen.fault ? { fault: chosen.fault } : {};
@@ -60,7 +75,12 @@ export const practise: Screen = (main, app) => {
   async function create(): Promise<void> {
     state.commandError = null;
     amountError = demo && !snapAmount(chosen.amount) ? t("amountBad") : "";
-    if (amountError) return draw();
+    if (amountError) {
+      draw();
+      announce(amountError);
+      main.querySelector<HTMLElement>('[data-k="amount"]')!.focus();
+      return;
+    }
     if (!demo) {
       chosen.reference = "";
       await state.run({ type: "sample", product: chosen.product });
@@ -103,7 +123,7 @@ export const practise: Screen = (main, app) => {
         : [
             h("p", {}, t("emptyHint")),
             facts([[t("baseAddress"), h("span", { className: "mono wrap" }, base)]]),
-            h("pre", { tabIndex: 0 }, `POST ${base}/v1.0/access-token/b2b\nPOST ${base}${CREATE_PATHS[chosen.product]}`),
+            code(t("emptyTitle"), "empty-calls", `POST ${base}/v1.0/access-token/b2b\nPOST ${base}${CREATE_PATHS[chosen.product]}`),
             h("p", {}, h("a", { href: `${app.root}#/connect`, attrs: { "data-app": "", "data-k": "to-connect" } }, t("seeConnect"))),
           ],
       createForm(true),
@@ -129,7 +149,7 @@ export const practise: Screen = (main, app) => {
     };
     return h(
       "section",
-      { className: "card" },
+      { className: "card", attrs: { "data-region": "inquiry" } },
       h("h2", {}, t("billInquiry")),
       h("p", { className: "hint" }, t("billInquiryHint")),
       h("div", { className: "row" }, input("partnerServiceId"), input("customerNo")),
@@ -153,7 +173,7 @@ export const practise: Screen = (main, app) => {
       button(key, t(key), () => void state.run({ type: "advance_clock", seconds }));
     return h(
       "section",
-      { className: "card" },
+      { className: "card test-controls", attrs: { "data-region": "controls" } },
       h("h2", {}, t("controls")),
       field(t("callbackKind"), fault),
       field(t("nextReply"), reply),
@@ -186,29 +206,37 @@ export const practise: Screen = (main, app) => {
 
   function shopCard(shop: Demo, payment: Payment, view: View): HTMLElement {
     const order = shop.orders().find((o) => o.partner_reference_no === payment.partner_reference_no);
-    const credits = order?.credits ?? 0;
+    const count = order?.credits ?? 0;
     const forged = view.callbacks.some(
       (c) => c.fault && FORGED.includes(c.fault) && c.body.includes(payment.partner_reference_no),
     );
+    // One alert for every reason: they are never stacked.
+    const wrong = [
+      count > 1 ? t("creditedTwice") : null,
+      count > 0 && forged ? t("creditedForged") : null,
+    ].filter((why) => why !== null);
     return h(
       "section",
-      { className: "card shop" },
+      { className: "card shop", attrs: { "data-region": "shop" } },
       h("h2", {}, t("shop")),
       order
-        ? facts([[t("credits"), h("span", { id: "credits", className: "figure" }, String(credits))]])
+        ? facts([[t("credits"), h("span", { id: "credits", className: "figure" }, String(count))]])
         : h("p", { className: "hint" }, t("noOrders")),
-      credits > 1 ? alertBox(t("creditedTwice")) : null,
-      credits > 0 && forged ? alertBox(t("creditedForged")) : null,
+      wrong.length ? alertBox(wrong.join(" ")) : null,
     );
   }
 
-  function summary(payment: Payment): HTMLElement {
+  function summary(payment: Payment, view: View): HTMLElement {
     const language = currentLanguage();
+    const about = (body: string) => body.includes(payment.partner_reference_no) || body.includes(payment.reference_no);
+    const sent = view.callbacks.filter((c) => about(c.body)).at(-1);
     return h(
       "section",
-      { className: "card" },
+      { className: "card seen", attrs: { "data-region": "seen" } },
       h("h2", {}, t("appSees")),
       h("p", { id: "payment-status" }, statusPill(payment.status)),
+      sent ? h("p", {}, `${t("latestCallback")}: `, outcomePill(sent)) : null,
+      sent && reason(sent) ? h("p", { className: "error" }, reason(sent)) : null,
       facts([
         [t("reference"), h("span", { className: "mono wrap" }, payment.reference_no)],
         ["partnerReferenceNo", h("span", { className: "mono wrap" }, payment.partner_reference_no)],
@@ -235,32 +263,29 @@ export const practise: Screen = (main, app) => {
     const current = payments.find((p) => p.reference_no === chosen.reference) ?? payments.at(-1);
     const log = h(
       "section",
-      { className: "card" },
+      { className: "card", attrs: { "data-region": "log" } },
       h("h2", {}, t("log")),
       timeline(view, location.origin + app.root.replace(/\/$/, "")),
     );
     const inquiry = chosen.product === "va" ? inquiryForm() : null;
-    if (!current) {
-      return [emptyState(), h("div", { className: "columns" }, h("div", {}, inquiry, controls(view)), h("div", {}, log))];
-    }
+    // Two columns, or one with the results before the test controls.
+    const columns = (left: Child[], results: Child[], tools: Child[]) =>
+      wide.matches
+        ? h("div", { className: "columns" }, h("div", {}, left, tools), h("div", {}, results, log))
+        : h("div", { className: "stack" }, left, results, tools, log);
+    if (!current) return [emptyState(), columns([], [], [inquiry, controls(view)])];
     const payPage = current.product === "debit" ? `${app.root}pay/${encodeURIComponent(current.reference_no)}` : undefined;
     const waiting = current.actions.some((a) => PAYS.includes(String(a.action)));
+    const customer = h(
+      "section",
+      { className: "card", attrs: { "data-region": "customer" } },
+      h("h2", {}, t("customerSees")),
+      payments.length > 1 ? picker(payments, current) : null,
+      phone(current, press, chosen.phone, payPage),
+    );
     return [
       createForm(!waiting),
-      h(
-        "div",
-        { className: "columns" },
-        h(
-          "div",
-          {},
-          h("section", { className: "card" }, h("h2", {}, t("customerSees")),
-            payments.length > 1 ? picker(payments, current) : null,
-            phone(current, press, chosen.phone, payPage)),
-          inquiry,
-          controls(view),
-        ),
-        h("div", {}, summary(current), demo ? shopCard(demo, current, view) : null, log),
-      ),
+      columns([customer], [summary(current, view), demo ? shopCard(demo, current, view) : null], [inquiry, controls(view)]),
     ];
   }
 
@@ -279,16 +304,19 @@ export const practise: Screen = (main, app) => {
       tabs,
       state.commandError ? alertBox(`${t("commandFailed")} ${said(state.commandError)}`) : null,
       state.locked
-        ? tokenForm(() => void state.refresh())
+        ? tokenForm(async () => (await state.refresh(), state.locked), draw)
         : state.loadError
-        ? alertBox(t("loadFailed"), button("retry", t("retry"), () => void state.refresh()))
+        ? alertBox(t("loadFailed"), button("retry", t("retry"), retry))
         : null,
       loading ? (state.loadError ? null : skeleton()) : h("div", { className: "stack" }, content(state.view!)),
     );
   }
 
   draw();
-  return state.stop;
+  return () => {
+    wide.removeEventListener("change", relayout);
+    state.stop();
+  };
 };
 
 const CREATE_PATHS: Record<Product, string> = {

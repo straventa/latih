@@ -38,7 +38,8 @@ export const start: Screen = (main) => {
         h("p", {}, t("startLead")),
         h("p", {}, t("startLife")),
         failure ? alertBox(t(failure)) : null,
-        h("div", { className: "actions" }, button("start", t("startButton"), () => void open(), "accent", { disabled: busy })),
+        h("div", { className: "actions" }, // Not `disabled`, which would drop the focus.
+          button("start", t("startButton"), () => void open(), "accent", { attrs: { "aria-disabled": String(busy) } })),
       ),
       h("h2", {}, t("startLimits")),
       h("ul", { className: "plain" }, LIMITS.map((key) => h("li", {}, t(key)))),

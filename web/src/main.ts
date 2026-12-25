@@ -30,8 +30,17 @@ let http: Transport | null = null;
 
 const app: App = {
   root,
-  demo: () =>
-    SITE ? (demo ??= import("./demo.ts").then((m) => m.demo(location.origin + root.replace(/\/$/, "")))) : null,
+  demo() {
+    if (!SITE) return null;
+    demo ??= import("./demo.ts")
+      .then((m) => m.demo(location.origin + root.replace(/\/$/, "")))
+      .catch((error: unknown) => {
+        // Asked again at the next try.
+        demo = null;
+        throw error;
+      });
+    return demo;
+  },
   async transport() {
     if (SITE) return app.demo()!;
     // The request log computes each string to sign with the wasm module.
@@ -122,7 +131,8 @@ function render(): void {
 }
 
 const toast = h("div", { id: "toast", attrs: { role: "status", "aria-live": "polite" } });
-document.body.append(toast);
+const announcer = h("div", { id: "announcer", className: "sr-only", attrs: { role: "status" } });
+document.body.append(toast, announcer);
 
 document.addEventListener("click", (event) => {
   const link = (event.target as Element).closest<HTMLAnchorElement>("a[data-app]");
