@@ -1,6 +1,11 @@
 # Product plan
 
-Written 2026-12-25.
+Written 2026-12-25. The rest of this page is the plan. What exists is below.
+
+## Status
+
+- **In this repository:** `latih init`, `check`, `explain` and `up` with its pages, the four payment types, RSA and HMAC, all 14 scenarios, the public site and hosted sandbox as code, and libraries in Rust, Node, Go, Java and PHP.
+- **Not done:** nothing is published, released or deployed, and the repository is not public. No security review. No `npx latih`, no Laravel example app, no mirror repository for PHP and no provider profiles (M8). The demand check has not started.
 
 ## The product in one line
 
@@ -29,8 +34,8 @@ Latih lets you practise Indonesian payments before going live: dynamic QRIS, vir
 The parts and how they share one simulator are in [design.md](design.md).
 
 - **Each library is native code**, using the platform's own crypto. No bindings to the Rust core: the job is hashing, HMAC, RSA and joining strings, and native packages install anywhere.
-- **Three things keep languages in step:** every library passes `spec/vectors.json`, its example app passes `latih check`, and one table lists the same operations for all.
-- **One version number and one release workflow** for everything.
+- **Three things keep languages in step:** every library passes `spec/vectors.json`, each example app passes `latih check`, and every library that answers callbacks passes `spec/replies.json`.
+- **One version number and one release workflow** for everything. Today the workflow only makes a draft release of the command.
 
 ## Libraries
 
@@ -45,7 +50,7 @@ The parts and how they share one simulator are in [design.md](design.md).
 
 PHP is included because it has the most public SNAP code of any language found.
 
-Every library has the same operations: `verify`, `verifyTokenRequest`, `signTokenRequest`, `signTransaction`, `ack`, `reject`, `TokenCache`, `stringToSign`, and a test helper that builds a signed callback.
+The Rust library verifies and signs only. Every other library has the same operations: `verify`, `verifyTokenRequest`, `signTokenRequest`, `signTransaction`, `ack`, `reject`, `TokenCache`, `stringToSign`, and a test helper that builds a signed callback.
 
 A Node handler, with the checks people forget:
 

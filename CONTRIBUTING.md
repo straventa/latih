@@ -26,6 +26,8 @@ scripts/check.sh
 
 It builds the web pages; runs their unit and browser tests; type checks, tests and dry-run builds the Worker; runs `fmt`, `clippy`, the Rust tests and the WebAssembly build; and completes one payment of each kind on the real pages of `latih up` and of the Worker under `wrangler dev`. The checks on GitHub also run `cargo deny check`, `npm audit` and a secret scan.
 
+It does not run the libraries in other languages. After a change to one of them, to `spec/` or to the command, run `node/check.sh`, `go/check.sh`, `java/check.sh` and `php/check.sh`. Each says at its top what it needs.
+
 ## Rules for changes
 
 - No `unsafe` code. Input from another program must never cause a panic.

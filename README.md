@@ -19,11 +19,15 @@ You need Rust (`rust-toolchain.toml` picks the version). In a clone of this repo
 cargo install --locked --path crates/latih
 ```
 
-The web page of `latih up` is built into the command when you run `scripts/build-web.sh` first, which needs Node. Without it, `latih up` shows a plain page and everything else works. The screens are described in [web/README.md](web/README.md) and the hosted sandbox in [worker/README.md](worker/README.md).
+For the web page of `latih up`, run `scripts/build-web.sh` before `cargo install`; it needs Node 22.12 or newer. Without it, `latih up` shows a plain page and everything else works. The screens are described in [web/README.md](web/README.md) and the hosted sandbox in [worker/README.md](worker/README.md).
 
 ## Five minutes
 
-This uses the example app in [`examples/node-receiver`](examples/node-receiver), which needs Node 20 or newer. Set `LATIH` to the folder of your clone.
+This uses the example app in [`examples/node-receiver`](examples/node-receiver), which needs Node 20 or newer. Set `LATIH` to the folder of your clone, in every terminal you use:
+
+```sh
+export LATIH=/path/to/your/clone
+```
 
 ### 1. Make the keys
 
@@ -67,7 +71,7 @@ $ latih check
 TEST - NOT A PAYMENT
 ```
 
-Stop the app, start it again without `BREAK`, and every scenario passes.
+Stop the app, start it again without `BREAK`, and no scenario fails. To try HMAC callbacks, set `signing = "hmac"` in `latih.toml` and start the app with `LATIH_SIGNING=hmac`.
 
 `--product va`, `ewallet` or `transfer` tests the other callbacks. `--format json` or `junit` is for CI. Exit code 0: all passed or skipped on purpose. 1: a check failed. 2: Latih could not run, or something was not checked.
 
@@ -103,7 +107,7 @@ $ curl -s http://127.0.0.1:8520/_latih/command -H 'Content-Type: application/jso
 
 ### Why is my signature wrong?
 
-Put the request in a file as it was sent, and the secret in an environment variable or a file:
+Put the request in a file as it was sent: the request line, such as `POST /v1.0/qr/qr-mpm-query`, the headers, an empty line and the body. For HMAC the headers include `Authorization: Bearer <token>`. Put the secret in an environment variable or a file:
 
 ```console
 $ latih explain --request request.txt --secret-env SECRET
@@ -112,17 +116,33 @@ Expected string to sign: POST:/v1.0/qr/qr-mpm-query:[hidden]:9afeb0f2b203f254312
 TEST - NOT A PAYMENT
 ```
 
+The exit code is 0 when the signature is right, 1 when it is wrong and 2 when it could not be checked. `latih explain --help` lists the other ways to give the request and the key.
+
 ## In a container
 
+Build the image in your clone. Run the other commands in an empty folder for your settings:
+
 ```sh
-docker build -t latih .
+docker build -t latih /path/to/your/clone
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/data latih init
 export LATIH_TOKEN="$(openssl rand -hex 16)"
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/data -e LATIH_TOKEN \
     -p 127.0.0.1:8520:8520 latih
 ```
 
-The `/_latih` routes then need `Authorization: Bearer $LATIH_TOKEN`; the page asks for the token. Run `scripts/build-web.sh` before `docker build` to have the page in the image. To call an app on your computer, set `app_url = "http://host.docker.internal:3000"` in `latih.toml` and add `up --bind 0.0.0.0 --allow-target host.docker.internal` after the image name.
+The `/_latih` routes then need `Authorization: Bearer $LATIH_TOKEN`; the page asks for the token. Run `scripts/build-web.sh` before `docker build` to have the page in the image. To call an app on your computer, set `app_url = "http://host.docker.internal:3000"` in `latih.toml` and add `up --bind 0.0.0.0 --allow-target host.docker.internal` after the image name. On Linux, also add `--add-host host.docker.internal:host-gateway` to that command, and let your app listen on an address the container can reach.
+
+## Libraries
+
+To verify callbacks, sign requests and reuse tokens in your own app. None is published to a package registry; each README says how to use it from a clone.
+
+| Language | Folder | Example app |
+|---|---|---|
+| Rust (verify and sign only) | [crates/latih-core](crates/latih-core) | none |
+| Node 20 or newer | [node](node/README.md) | QRIS and virtual account |
+| Go 1.26 or newer | [go](go/README.md) | QRIS and e-wallet |
+| Java 11 or newer | [java](java/README.md) | QRIS and e-wallet (Java 17) |
+| PHP 8.2 or newer | [php](php/README.md) | QRIS and virtual account |
 
 ## Limits
 
