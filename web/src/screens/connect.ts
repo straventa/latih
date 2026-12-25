@@ -62,7 +62,7 @@ export const connect: Screen = (main, app) => {
       rows,
       "callback_url" in rest && !rest.callback_url ? h("p", { className: "hint" }, t("noCallbackAddress")) : null,
       typeof challenge === "string"
-        ? [h("h2", {}, t("ownership")), h("p", {}, t("ownershipHint")), value("challenge", t("ownership"), challenge)]
+        ? [h("h2", {}, t("ownership")), h("p", {}, t("ownershipHint")), value("challenge", t("challengeCode"), challenge)]
         : null,
       typeof session_ends_at === "string"
         ? h("p", {}, `${t("sessionEnds")}: ${moment(session_ends_at, currentLanguage())}`)

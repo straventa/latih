@@ -23,7 +23,7 @@ export const pay: Screen = (main, app) => {
     const payment = state.view?.payments.find((p) => p.reference_no === reference);
     redraw(
       main,
-      h("h1", {}, t("approveTitle")),
+      h("h1", { className: "narrow" }, t("approveTitle")),
       state.commandError ? alertBox(`${t("commandFailed")} ${said(state.commandError)}`) : null,
       state.loadError ? alertBox(t("loadFailed"), button("retry", t("retry"), () => void state.refresh())) : null,
       !state.view

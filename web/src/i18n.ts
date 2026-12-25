@@ -169,6 +169,7 @@ const en = {
   hide: "Hide",
   ownership: "Proof that the target is yours",
   ownershipHint: "Before the first callback, your address must answer /.well-known/latih-challenge with this code:",
+  challengeCode: "Code",
   sessionEnds: "This session ends",
 
   checkerIntro: "Paste a signed request. Latih names the mistake and shows the string to sign.",
@@ -364,6 +365,7 @@ const id: Text = {
   hide: "Sembunyikan",
   ownership: "Bukti bahwa target itu milik Anda",
   ownershipHint: "Sebelum callback pertama, alamat Anda harus menjawab /.well-known/latih-challenge dengan kode ini:",
+  challengeCode: "Kode",
   sessionEnds: "Sesi ini berakhir",
 
   checkerIntro: "Tempel permintaan bertanda tangan. Latih menyebut kesalahannya dan menampilkan string yang ditandatangani.",

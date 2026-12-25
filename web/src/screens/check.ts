@@ -73,9 +73,13 @@ export const check: Screen = (main) => {
   }
 
   function shown(found: Result): HTMLElement {
-    const marked = () => {
-      const { start, middle, end } = difference(found.signed!, found.expected);
-      return h("pre", { id: "signed", tabIndex: 0, attrs: { "aria-label": t("signedString") } }, start, h("mark", {}, middle), end);
+    /** A string to sign, with what differs from `other` marked. */
+    const marked = (id: string, label: string, text: string, other: string | null) => {
+      const { start, middle, end } = other ? difference(text, other) : { start: text, middle: "", end: "" };
+      return [
+        h("h3", {}, label),
+        h("pre", { id, tabIndex: 0, attrs: { "aria-label": label } }, start, middle ? h("mark", {}, middle) : null, end),
+      ];
     };
     return h(
       "section",
@@ -83,10 +87,8 @@ export const check: Screen = (main) => {
       h("h2", {}, t("result")),
       pill(found.valid ? "ok" : "bad", t(found.valid ? "valid" : "invalid")),
       found.valid ? null : h("p", { className: "finding" }, said(found.message)),
-      found.expected
-        ? [h("h3", {}, t("expectedString")), h("pre", { id: "expected", tabIndex: 0, attrs: { "aria-label": t("expectedString") } }, found.expected)]
-        : null,
-      found.signed ? [h("h3", {}, t("signedString")), marked()] : null,
+      found.expected ? marked("expected", t("expectedString"), found.expected, found.signed) : null,
+      found.signed ? marked("signed", t("signedString"), found.signed, found.expected) : null,
     );
   }
 

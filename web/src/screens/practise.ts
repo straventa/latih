@@ -172,7 +172,7 @@ export const practise: Screen = (main, app) => {
     };
     return h(
       "div",
-      {},
+      { className: "switches" },
       h("label", { className: "check" }, bug, t("buggy")),
       h("p", { id: "buggy-hint", className: "hint" }, t("buggyHint")),
       h("p", { className: "label" }, t("signing")),
