@@ -99,5 +99,12 @@ func isBareKey(text string) bool {
 		rest, err := asn1.Unmarshal(der, into)
 		return err == nil && len(rest) == 0
 	}
-	return whole(&public) || whole(&private)
+	if whole(&public) || whole(&private) {
+		return true
+	}
+	// The older RSA forms and a certificate give the public key away too.
+	_, publicErr := x509.ParsePKCS1PublicKey(der)
+	_, privateErr := x509.ParsePKCS1PrivateKey(der)
+	_, certificateErr := x509.ParseCertificate(der)
+	return publicErr == nil || privateErr == nil || certificateErr == nil
 }

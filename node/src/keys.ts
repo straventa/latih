@@ -1,4 +1,4 @@
-import { createPrivateKey, createPublicKey, type KeyObject } from "node:crypto";
+import { createPrivateKey, createPublicKey, type KeyObject, X509Certificate } from "node:crypto";
 import { LatihError } from "./error.js";
 
 function rsa(pem: string, type: "public" | "private"): KeyObject {
@@ -33,6 +33,10 @@ function isBareKey(text: string): boolean {
   return [
     () => createPublicKey({ key: der, format: "der", type: "spki" }),
     () => createPrivateKey({ key: der, format: "der", type: "pkcs8" }),
+    // The older RSA forms and a certificate give the public key away too.
+    () => createPublicKey({ key: der, format: "der", type: "pkcs1" }),
+    () => createPrivateKey({ key: der, format: "der", type: "pkcs1" }),
+    () => new X509Certificate(der),
   ].some((parse) => {
     try {
       parse();
