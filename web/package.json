@@ -8,7 +8,8 @@
     "wasm": "sh ../scripts/build-wasm.sh",
     "build": "tsc --noEmit && vite build --mode site && vite build --mode up && vite build --mode hosted && node scripts/pay-page.mjs",
     "test": "node --test --test-timeout=60000 tests/unit/*.test.ts",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "e2e:real": "playwright test -c playwright.real.config.ts"
   },
   "dependencies": {
     "qrcode-generator": "2.0.4"

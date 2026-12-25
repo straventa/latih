@@ -2,7 +2,7 @@
 
 import { SELF } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { APP, Client, signedByProvider, withApp } from "./helpers";
+import { APP, Client, signedByProvider, timestamp, withApp } from "./helpers";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -67,5 +67,24 @@ describe("an e-wallet payment", () => {
       urlParams: [{ url: "https://someone.else.example/", type: "PAY_NOTIFY", isDeeplink: "N" }],
     });
     expect(made.status).toBe(400);
+  });
+});
+
+describe("a transfer", () => {
+  it("is accepted, completed and notified with a signed callback", async () => {
+    const { app, client } = await withApp();
+    const made = await client.call("/v1.0/transfer-intrabank", {
+      partnerReferenceNo: "order-transfer",
+      amount: AMOUNT,
+      sourceAccountNo: "1000000000",
+      beneficiaryAccountNo: "2000000002",
+      transactionDate: timestamp(),
+    });
+    expect(made.status).toBe(202);
+    const { referenceNo } = await made.json<{ referenceNo: string }>();
+    const done = await client.command({ type: "transfer", action: "complete", reference_no: referenceNo });
+    expect(done.status).toBe(200);
+    const body = await callback(app, client, "/snap/v1.0/transfer/notify");
+    expect(body).toMatchObject({ originalReferenceNo: referenceNo });
   });
 });

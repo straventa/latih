@@ -26,6 +26,7 @@ latih check
 | `LATIH_URL` | `http://127.0.0.1:8520` | where Latih is |
 | `LATIH_SIGNING` | `rsa` | `hmac` if latih.toml says so |
 | `BREAK` | empty | switches in one bug |
+| `LATIH_CHALLENGE` | empty | the `challenge_code` of a hosted session, answered at `/.well-known/latih-challenge` |
 
 ## Break it on purpose
 

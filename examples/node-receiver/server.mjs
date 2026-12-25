@@ -22,6 +22,8 @@ const dir = process.env.LATIH_DIR ?? ".latih";
 const file = (name) => readFileSync(join(dir, name), "utf8").trim();
 const latih = process.env.LATIH_URL ?? "http://127.0.0.1:8520";
 const hmac = process.env.LATIH_SIGNING === "hmac";
+// The code the hosted sandbox asks for, to see that this app is yours.
+const challenge = process.env.LATIH_CHALLENGE;
 const clientId = file("client_id");
 const clientSecret = file("client_secret");
 const privateKey = file("app_private.pem");
@@ -313,6 +315,7 @@ const testRoutes = { "/latih/create": create, "/latih/probe": probe, "/latih/rec
 async function route(request) {
   const raw = await readBody(request);
   const path = request.url.split("?")[0];
+  if (challenge && path === "/.well-known/latih-challenge") return [200, challenge];
   if (request.method !== "POST") return [404, {}];
   if (Object.hasOwn(testRoutes, path)) return testRoutes[path](JSON.parse(raw.toString("utf8")));
   if (path === "/v1.0/access-token/b2b") return giveToken(request);
@@ -329,8 +332,10 @@ const server = createServer(async (request, response) => {
     // The message only: a request can hold a token.
     console.error(`${request.method} ${request.url.split("?")[0]}: ${error.message}`);
   }
-  response.writeHead(status, { "Content-Type": "application/json" });
-  response.end(JSON.stringify(body));
+  // Only the challenge code is plain text.
+  const text = typeof body === "string";
+  response.writeHead(status, { "Content-Type": text ? "text/plain" : "application/json" });
+  response.end(text ? body : JSON.stringify(body));
 });
 
 server.listen(Number(process.env.PORT ?? 3000), "127.0.0.1", () => {

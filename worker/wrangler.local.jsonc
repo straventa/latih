@@ -1,0 +1,20 @@
+// For `wrangler dev` on this computer only: callbacks may go to an app on
+// 127.0.0.1. Never deploy with this file.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "latih-sandbox-local",
+  "main": "local/index.ts",
+  "compatibility_date": "2026-12-01",
+  "vars": { "CALLBACKS_ENABLED": "true" },
+  "durable_objects": { "bindings": [{ "name": "SESSIONS", "class_name": "Session" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Session"] }],
+  "ratelimits": [
+    { "name": "NEW_SESSIONS", "namespace_id": "8520", "simple": { "limit": 5, "period": 60 } }
+  ],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none"
+  }
+}
