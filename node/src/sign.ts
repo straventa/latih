@@ -43,7 +43,7 @@ export function signTransaction(
     headers["X-SIGNATURE"] = rsaSign(options.privateKey as string, string);
   } else {
     // Without a token this would not be the symmetric form.
-    if (!accessToken) throw new LatihError("no-access-token");
+    if (!accessToken?.trim()) throw new LatihError("no-access-token");
     const mac = createHmac("sha512", secret(options.clientSecret)).update(string);
     headers["X-SIGNATURE"] = mac.digest("base64");
     headers["Authorization"] = `Bearer ${accessToken}`;

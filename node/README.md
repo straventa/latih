@@ -103,7 +103,8 @@ const result = tokens.verifyTokenRequest({ headers: req.headers });
 ```js
 import { signTokenRequest, signTransaction, TokenCache } from "latih-snap";
 
-// Refreshes a minute early and makes one request for many callers. There is no
+// Refreshes a minute early and makes one request for many callers. If that
+// fails, the old token is given while it lasts. There is no
 // HTTP client inside: you make the request, with a time limit.
 const cache = new TokenCache(async () => {
   const response = await fetch(`${base}/v1.0/access-token/b2b`, {

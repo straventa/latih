@@ -3,6 +3,7 @@ package latihsnap
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"time"
 )
@@ -94,7 +95,7 @@ func (c *TokenCache) run(ctx context.Context, f *flight) {
 	defer cancel()
 	started := time.Now()
 	token, err := c.safeFetch(ctx)
-	if err == nil && (token.Value == "" || token.ExpiresIn <= 0) {
+	if err == nil && (strings.TrimSpace(token.Value) == "" || token.ExpiresIn <= 0) {
 		err = errors.New("latihsnap: the token function gave no token or no lifetime")
 	}
 

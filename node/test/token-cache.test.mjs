@@ -52,7 +52,7 @@ test("a failed request fails its callers, and the next call asks again", async (
   const waiting = [cache.get(), cache.get()];
   calls[0].reject(new Error("offline"));
   for (const one of waiting) await assert.rejects(one, /offline/);
-  for (const [token, expiresIn] of [["", "900"], ["a", "0"], ["a", "soon"], [7, "900"]]) {
+  for (const [token, expiresIn] of [["", "900"], [" \t", "900"], ["a", "0"], ["a", "soon"], [7, "900"]]) {
     const bad = cache.get();
     answer(token, expiresIn);
     await assert.rejects(bad, { code: "bad-token-response" });
@@ -75,4 +75,19 @@ test("forget drops only the refused token", async (t) => {
   answer("b");
   assert.equal(await second, "b");
   assert.equal(calls.length, 2);
+});
+
+test("a failed early renewal gives the old token while it lasts", async (t) => {
+  const { clock, calls, cache, answer } = setup(t);
+  const first = cache.get();
+  answer("a");
+  await first;
+  clock.now += 840_000;
+  const early = cache.get();
+  calls.at(-1).reject(new Error("offline"));
+  assert.equal(await early, "a");
+  clock.now += 60_000;
+  const late = cache.get();
+  calls.at(-1).reject(new Error("offline"));
+  await assert.rejects(late, /offline/);
 });

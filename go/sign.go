@@ -8,6 +8,7 @@ import (
 	"crypto/sha512"
 	"encoding/base64"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -117,7 +118,7 @@ func SignTransactionHMAC(clientSecret string, t Transaction) (string, error) {
 	if err := checkSecret(clientSecret); err != nil {
 		return "", err
 	}
-	if t.AccessToken == "" {
+	if strings.TrimSpace(t.AccessToken) == "" {
 		return "", MissingToken
 	}
 	s, err := t.StringToSign()
