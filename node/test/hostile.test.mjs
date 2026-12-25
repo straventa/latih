@@ -147,7 +147,12 @@ test("replies have the SNAP status and code", () => {
   assert.deepEqual(code(reject("missing-signature", "25")), [400, "4002502"]);
   assert.deepEqual(code(reject("invalid-token", "56")), [401, "4015601"]);
   assert.deepEqual(code(reject("invalid-amount", "25")), [404, "4042513"]);
-  assert.deepEqual(code(reject("internal", "24")), [500, "5002401"]);
+  assert.deepEqual(code(reject("internal", "24")), [500, "5002400"]);
+  assert.deepEqual(code(reject("internal", "56")), [500, "5005600"]);
+  assert.deepEqual(code(reject("repeated-header", "56")), [400, "4005601"]);
+  assert.deepEqual(code(reject("not-found", "24")), [404, "4042412"]);
+  assert.deepEqual(code(reject("not-found", "25")), [404, "4042512"]);
+  assert.deepEqual(code(reject("not-found", "56")), [404, "4045601"]);
   assert.equal(JSON.parse(ack("73", { accessToken: "a" }).body).accessToken, "a");
   assert.match(ack("52").headers["X-TIMESTAMP"], /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+07:00$/);
   assert.throws(() => reject("internal"), { code: "bad-service-code" });

@@ -41,9 +41,9 @@ func Reject(service string, err error) Response {
 	switch reason {
 	case MissingSignature, MissingTimestamp:
 		status, code, message = 400, 2, "Invalid mandatory field"
-	case MalformedTimestamp:
+	case MalformedTimestamp, RepeatedHeader:
 		status, code, message = 400, 1, "Invalid field format"
-	case MalformedBody, RepeatedHeader:
+	case MalformedBody:
 		status, code, message = 400, 0, "Bad request"
 	case BadSignature, WrongClientID, StaleTimestamp:
 		status, code, message = 401, 0, "Unauthorized"

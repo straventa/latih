@@ -226,7 +226,7 @@ func TestAnswers(t *testing.T) {
 		{"52", BadSignature, 401, "4015200"},
 		{"52", MissingSignature, 400, "4005202"},
 		{"52", MalformedTimestamp, 400, "4005201"},
-		{"56", RepeatedHeader, 400, "4005600"},
+		{"56", RepeatedHeader, 400, "4005601"},
 		{"52", UnknownToken, 401, "4015201"},
 		{"56", OrderNotFound, 404, "4045601"},
 		{"25", OrderNotFound, 404, "4042512"},
@@ -286,6 +286,49 @@ func TestPrintingHidesSecrets(t *testing.T) {
 					t.Errorf("%T %s shows %q", value, format, secret)
 				}
 			}
+		}
+	}
+}
+
+func TestSignaturesThatAreNotCanonicalBase64AreRefused(t *testing.T) {
+	// Each of these decodes to the right bytes when read loosely.
+	change := map[string]func(string) string{
+		"trailing bits": func(s string) string {
+			const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+			last := len(s) - len("==") - 1
+			next := alphabet[strings.IndexByte(alphabet, s[last])+1]
+			return s[:last] + string(next) + "=="
+		},
+		"line feed":       func(s string) string { return s[:4] + "\n" + s[4:] },
+		"carriage return": func(s string) string { return s + "\r" },
+	}
+	hmacVerifier, callback := signedCallback(t)
+	private, public := keyPair(t, 2048)
+	key, err := ParsePrivateKey(private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokens, err := NewTokenVerifier("client", public, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	signature, err := SignTokenRequest(key, "client", Timestamp(now))
+	if err != nil {
+		t.Fatal(err)
+	}
+	right := callback.Header.Get("X-SIGNATURE")
+	for name, edit := range change {
+		callback.Header.Set("X-SIGNATURE", edit(right))
+		if _, err := hmacVerifier.Verify(callback); err != BadSignature {
+			t.Error("callback", name, err)
+		}
+		h := http.Header{}
+		h.Set("X-CLIENT-KEY", "client")
+		h.Set("X-TIMESTAMP", Timestamp(now))
+		h.Set("X-SIGNATURE", edit(signature))
+		if _, err := tokens.Verify(h, now); err != BadSignature {
+			t.Error("token request", name, err)
 		}
 	}
 }

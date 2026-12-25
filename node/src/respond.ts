@@ -33,7 +33,7 @@ const REFUSALS: Record<RejectReason, [number, string, string]> = {
   "invalid-token": [401, "01", "Invalid token"],
   "not-found": [404, "01", "Transaction not found"],
   "invalid-amount": [404, "13", "Invalid amount"],
-  internal: [500, "01", "Internal server error"],
+  internal: [500, "00", "General error"],
 };
 
 function reply(
@@ -58,6 +58,10 @@ export function ack(service: string, fields?: object): Reply {
 }
 
 export function reject(reason: RejectReason, service: string): Reply {
-  const [status, caseCode, message] = REFUSALS[reason] ?? REFUSALS.internal;
+  let [status, caseCode, message] = REFUSALS[reason] ?? REFUSALS.internal;
+  // Virtual account services name the bill instead.
+  if (reason === "not-found" && (service === "24" || service === "25")) {
+    [caseCode, message] = ["12", "Invalid bill or virtual account"];
+  }
   return reply(status, service, caseCode, message);
 }

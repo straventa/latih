@@ -146,7 +146,7 @@ func (v *Verifier) Verify(c Callback) (Verified, error) {
 			return Verified{}, MissingToken
 		}
 	}
-	raw, err := base64.StdEncoding.DecodeString(signature)
+	raw, err := decodeSignature(signature)
 	if err != nil {
 		return Verified{}, BadSignature
 	}
@@ -236,7 +236,7 @@ func (v *TokenVerifier) Verify(h http.Header, now time.Time) (KeySlot, error) {
 	if age := now.Unix() - sent.Unix(); age > tokenMaxAge || age < -tokenMaxAge {
 		return 0, StaleTimestamp
 	}
-	raw, err := base64.StdEncoding.DecodeString(signature)
+	raw, err := decodeSignature(signature)
 	if err != nil {
 		return 0, BadSignature
 	}
@@ -245,6 +245,15 @@ func (v *TokenVerifier) Verify(h http.Header, now time.Time) (KeySlot, error) {
 		return 0, BadSignature
 	}
 	return slot, nil
+}
+
+// decodeSignature takes only the one Base64 form of the bytes: no spare bits
+// and no line breaks, which the decoder would skip.
+func decodeSignature(text string) ([]byte, error) {
+	if strings.ContainsAny(text, "\r\n") {
+		return nil, BadSignature
+	}
+	return base64.StdEncoding.Strict().DecodeString(text)
 }
 
 // header gives the one value of a header, whatever the case of its name.
