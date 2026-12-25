@@ -367,7 +367,16 @@ fn verify(core: &Core, service: &str, request: &Request) -> Result<Vec<u8>, Repl
         authorization,
         body: &request.body,
     };
-    let verified = verifier.verify(&callback).map_err(|error| match error {
+    // The verifier also takes a hash of the bytes as received, which only
+    // callbacks may (A5). The app signs the minified body.
+    let verified =
+        verifier
+            .verify(&callback)
+            .and_then(|verified| match latih_core::minify(&request.body) {
+                Ok(small) if small != verified.body => Err(VerifyError::BadSignature),
+                _ => Ok(verified),
+            });
+    let verified = verified.map_err(|error| match error {
         VerifyError::MissingToken => refuse(
             service,
             BAD_TOKEN,

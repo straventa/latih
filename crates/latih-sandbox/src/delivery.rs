@@ -3,6 +3,7 @@
 
 use crate::config::url_path;
 use crate::core::{push_bounded, Core};
+use crate::notice::{change_amount, change_status};
 use crate::view::{CallbackEntry, CallbackOutcome};
 use crate::{time, CommandError, Headers, Millis, Product, Signing};
 use latih_core::{sign_hmac, sign_rsa, Request, Signed};
@@ -148,10 +149,6 @@ pub(crate) struct Notice {
     /// An address the app gave for this payment. It wins over the config.
     pub url: Option<String>,
     pub body: Value,
-    /// JSON pointer to the amount's `value`, for the amount faults.
-    pub amount_at: Option<&'static str>,
-    /// JSON pointer to the status, for `NotPaid` and `Reordered`.
-    pub status_at: Option<&'static str>,
     pub accept: Accept,
     pub retry: bool,
 }
@@ -184,6 +181,9 @@ struct Flight {
     token: Option<String>,
     /// `None` for the access token request.
     job: Option<Job>,
+    /// Whether the call is for the demo app.
+    #[serde(default)]
+    demo: bool,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -192,6 +192,9 @@ pub(crate) struct Queue {
     flights: Vec<Flight>,
     /// The app's token and when it expires.
     token: Option<(String, Millis)>,
+    /// The demo app's own, so that neither receiver sees the other's.
+    #[serde(default)]
+    demo_token: Option<(String, Millis)>,
     /// Ends of attempts that the products have not been told about. It is
     /// empty between calls.
     #[serde(skip)]
@@ -203,16 +206,41 @@ impl Queue {
         self.waiting.len()
     }
 
-    pub fn app_token(&self) -> Option<&str> {
-        self.token.as_ref().map(|(token, _)| token.as_str())
+    /// Both receivers' tokens, to hide them in logs.
+    pub fn app_tokens(&self) -> impl Iterator<Item = &str> {
+        let tokens = [&self.token, &self.demo_token].into_iter().flatten();
+        tokens.map(|(token, _)| token.as_str())
+    }
+
+    fn token_of(&self, demo: bool) -> &Option<(String, Millis)> {
+        if demo {
+            &self.demo_token
+        } else {
+            &self.token
+        }
+    }
+
+    fn set_token(&mut self, demo: bool, token: Option<(String, Millis)>) {
+        if demo {
+            self.demo_token = token;
+        } else {
+            self.token = token;
+        }
     }
 
     pub fn forget_token(&mut self) {
         self.token = None;
+        self.demo_token = None;
     }
 
-    fn fetching_token(&self) -> bool {
-        self.flights.iter().any(|f| f.job.is_none())
+    fn fetching_token(&self, demo: bool) -> bool {
+        self.flights
+            .iter()
+            .any(|f| f.job.is_none() && f.demo == demo)
+    }
+
+    pub fn for_demo(&self, id: DeliveryId) -> bool {
+        self.flights.iter().any(|f| f.id == id && f.demo)
     }
 }
 
@@ -231,40 +259,6 @@ pub(crate) struct Sent {
     /// last one.
     pub retry_at: Option<Millis>,
     pub fault: Option<Fault>,
-}
-
-/// Adds one rupiah to the amount.
-fn change_amount(body: &mut Value, at: Option<&str>) -> Result<(), CommandError> {
-    let value = at.and_then(|at| body.pointer_mut(at));
-    let amount = value
-        .as_deref()
-        .and_then(Value::as_str)
-        .and_then(crate::Money::parse);
-    match (value, amount) {
-        (Some(value), Some(amount)) => {
-            *value = crate::Money(amount.0.saturating_add(100)).value().into();
-            Ok(())
-        }
-        _ => Err(CommandError::NotAllowed(
-            "this callback has no amount to change".into(),
-        )),
-    }
-}
-
-fn change_status(body: &mut Value, at: Option<&str>, status: &str) -> Result<(), CommandError> {
-    let Some(value) = at.and_then(|at| body.pointer_mut(at)) else {
-        return Err(CommandError::NotAllowed(
-            "this callback has no status to change".into(),
-        ));
-    };
-    *value = status.into();
-    let text = at
-        .and_then(|at| at.rsplit_once('/'))
-        .map(|(parent, _)| format!("{parent}/transactionStatusDesc"));
-    if let Some(text) = text.and_then(|at| body.pointer_mut(&at)) {
-        *text = crate::products::status_text(status).into();
-    }
-    Ok(())
 }
 
 fn bytes(body: &Value) -> Vec<u8> {
@@ -286,15 +280,15 @@ impl Core {
         let mut signed_body = None;
         let mut older = None;
         match fault {
-            Some(Fault::WrongAmount) => change_amount(&mut notice.body, notice.amount_at)?,
-            Some(Fault::NotPaid) => change_status(&mut notice.body, notice.status_at, "06")?,
+            Some(Fault::WrongAmount) => change_amount(notice.product, &mut notice.body)?,
+            Some(Fault::NotPaid) => change_status(notice.product, &mut notice.body, "06")?,
             Some(Fault::TamperedBody) => {
                 signed_body = Some(bytes(&notice.body));
-                change_amount(&mut notice.body, notice.amount_at)?;
+                change_amount(notice.product, &mut notice.body)?;
             }
             Some(Fault::Reordered) => {
                 let mut body = notice.body.clone();
-                change_status(&mut body, notice.status_at, "03")?;
+                change_status(notice.product, &mut body, "03")?;
                 older = Some(body);
             }
             _ => {}
@@ -456,7 +450,10 @@ impl Core {
         let token = match (self.config.callback_signing, job.fault) {
             (Signing::Rsa, _) => None,
             (Signing::Hmac, Some(Fault::ForgedToken)) => Some(self.unissued_token()),
-            (Signing::Hmac, _) => Some(self.queue.app_token().unwrap_or_default().to_string()),
+            (Signing::Hmac, _) => {
+                let token = self.queue.token_of(self.is_demo(job)).as_ref();
+                Some(token.map(|(token, _)| token.clone()).unwrap_or_default())
+            }
         };
         let config = &self.config;
         let bad = job.fault == Some(Fault::BadSignature);
@@ -522,7 +519,7 @@ impl Core {
     }
 
     /// The call that gets a token from the app, signed with Latih's key.
-    fn token_delivery(&mut self) -> Delivery {
+    fn token_delivery(&mut self, demo: bool) -> Delivery {
         let id = DeliveryId(self.next_number());
         // The app judges the age of this by the real clock, which it shares.
         let timestamp = time::format(self.real_now);
@@ -534,7 +531,7 @@ impl Core {
         headers.push("X-TIMESTAMP", timestamp);
         headers.push("X-CLIENT-KEY", client_id);
         headers.push("X-SIGNATURE", signature);
-        self.fly(id, None, None);
+        self.fly(id, None, None, demo);
         Delivery {
             id,
             method: "POST".into(),
@@ -552,12 +549,20 @@ impl Core {
             && job.fault != Some(Fault::ForgedToken)
             && self
                 .queue
-                .token
+                .token_of(self.is_demo(job))
                 .as_ref()
                 .is_none_or(|(_, expires)| *expires <= self.now())
     }
 
-    fn fly(&mut self, id: DeliveryId, job: Option<Job>, token: Option<String>) {
+    /// Whether the job is a notice about one of the demo app's orders.
+    fn is_demo(&self, job: &Job) -> bool {
+        let body = String::from_utf8_lossy(&job.body);
+        self.demo_references
+            .iter()
+            .any(|reference| body.contains(&format!("\"{reference}\"")))
+    }
+
+    fn fly(&mut self, id: DeliveryId, job: Option<Job>, token: Option<String>, demo: bool) {
         self.count_callback();
         let lease = self.real_now.saturating_add(LEASE_MS);
         self.queue.flights.push(Flight {
@@ -565,6 +570,7 @@ impl Core {
             lease,
             token,
             job,
+            demo,
         });
     }
 
@@ -588,13 +594,14 @@ impl Core {
     pub(crate) fn take_due(&mut self) -> Vec<Delivery> {
         let now = self.now();
         let mut out = Vec::new();
-        let mut want_token = false;
+        // Whether a token is wanted: from the app, and from the demo app.
+        let mut want_token = [false; 2];
         let mut later = VecDeque::new();
         for job in std::mem::take(&mut self.queue.waiting) {
             if job.due > now {
                 later.push_back(job);
             } else if self.needs_token(&job) {
-                want_token = true;
+                want_token[usize::from(self.is_demo(&job))] = true;
                 later.push_back(job);
             } else if self.room() == 0 {
                 later.push_back(job);
@@ -608,13 +615,17 @@ impl Core {
                 let token = delivery.headers.get("Authorization");
                 let token = token.and_then(|a| a.strip_prefix("Bearer "));
                 let token = token.map(str::to_string);
-                self.fly(id, Some(job), token);
+                let demo = self.is_demo(&job);
+                self.fly(id, Some(job), token, demo);
                 out.push(delivery);
             }
         }
         self.queue.waiting = later;
-        if want_token && !self.queue.fetching_token() && self.room() > 0 {
-            out.push(self.token_delivery());
+        for demo in [false, true] {
+            if want_token[usize::from(demo)] && !self.queue.fetching_token(demo) && self.room() > 0
+            {
+                out.push(self.token_delivery(demo));
+            }
         }
         out
     }
@@ -633,7 +644,7 @@ impl Core {
             _ => None,
         };
         let Some(job) = flight.job else {
-            self.token_answered(id, answer);
+            self.token_answered(id, answer, flight.demo);
             return;
         };
         let code = answer
@@ -656,7 +667,7 @@ impl Core {
             DeliveryResult::Failed(why) => self.log_answer(why.as_bytes(), token),
         };
         if token_refused {
-            self.queue.token = None;
+            self.queue.set_token(flight.demo, None);
         }
         let retry_at = if succeeded { None } else { self.retry(&job) };
         if let Some(entry) = self.callbacks.iter_mut().find(|e| e.id == id) {
@@ -688,7 +699,7 @@ impl Core {
         Some(due)
     }
 
-    fn token_answered(&mut self, id: DeliveryId, answer: Option<(u16, Value)>) {
+    fn token_answered(&mut self, id: DeliveryId, answer: Option<(u16, Value)>, demo: bool) {
         let found = answer.as_ref().and_then(|(status, body)| {
             let token = body.get("accessToken")?.as_str()?;
             let usable = !token.is_empty()
@@ -729,14 +740,17 @@ impl Core {
             Some((token, seconds)) => {
                 // At least a minute, so that waiting callbacks can use it.
                 let life = seconds.clamp(60, 86_400) * 1000;
-                self.queue.token = Some((token, now.saturating_add(life)));
+                let token = Some((token, now.saturating_add(life)));
+                self.queue.set_token(demo, token);
             }
             None => {
-                self.queue.token = None;
+                self.queue.set_token(demo, None);
                 let (failed, rest): (VecDeque<Job>, VecDeque<Job>) =
                     std::mem::take(&mut self.queue.waiting)
                         .into_iter()
-                        .partition(|job| job.due <= now && self.needs_token(job));
+                        .partition(|job| {
+                            job.due <= now && self.needs_token(job) && self.is_demo(job) == demo
+                        });
                 self.queue.waiting = rest;
                 for job in failed {
                     let retry_at = self.retry(&job);
@@ -756,7 +770,6 @@ impl Core {
 
     /// On the caller's clock.
     pub(crate) fn next_due(&self) -> Option<Millis> {
-        let fetching = self.queue.fetching_token();
         // With every flight in use, the next event is an answer or a lease.
         let full = self.queue.flights.len() >= self.config.limits.max_flights;
         let free_at = match self.callbacks_left() {
@@ -766,7 +779,10 @@ impl Core {
         self.queue
             .waiting
             .iter()
-            .filter(|job| !(full || fetching && self.needs_token(job)))
+            .filter(|job| {
+                let fetching = self.queue.fetching_token(self.is_demo(job));
+                !(full || fetching && self.needs_token(job))
+            })
             .map(|job| job.due.saturating_sub(self.offset).max(free_at))
             .chain(self.queue.flights.iter().map(|f| f.lease))
             .min()
@@ -805,8 +821,6 @@ mod tests {
             path: "/v1.0/transfer-va/inquiry",
             url: None,
             body: Value::Null,
-            amount_at: None,
-            status_at: None,
             accept: Accept::AnyOk,
             retry,
         }

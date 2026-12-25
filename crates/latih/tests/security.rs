@@ -59,6 +59,25 @@ fn an_address_for_others_needs_a_token() {
     }
 }
 
+#[test]
+fn a_public_address_for_others_needs_a_token() {
+    let dir = folder("public-url");
+    init(&dir, &[]);
+    for url in [
+        "http://x.example",
+        "https://abc.tunnel.example/",
+        "http://127.0.0.1@x.example",
+    ] {
+        let done = latih(
+            &dir,
+            &["up", "--port", "0", "--public-url", url],
+            &[("LATIH_TOKEN", "")],
+        );
+        assert_eq!(done.code, 2, "{url}");
+        assert!(done.err.contains("LATIH_TOKEN"), "{}", done.err);
+    }
+}
+
 /// An app that makes orders and answers every callback with a redirect.
 fn redirecting_app(to: u16) -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();

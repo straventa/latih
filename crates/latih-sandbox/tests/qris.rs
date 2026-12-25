@@ -35,6 +35,31 @@ fn pay(app: &mut App, reference: &str) {
         .unwrap();
 }
 
+/// The app's requests are signed over the minified body. Hashing the bytes as
+/// sent is the common mistake that only callbacks forgive (A5).
+#[test]
+fn a_pretty_body_signed_without_minifying_is_refused() {
+    let pretty = "{\n  \"partnerReferenceNo\": \"pretty\",\n  \"amount\": \
+                  { \"value\": \"10000.00\", \"currency\": \"IDR\" }\n}";
+    // SHA-256 of those bytes, as they are.
+    let hash = "578a11219e71dac73d13f2bfc44e56842c3501d7a014672d5e192284038db06b";
+    let mut app = App::new();
+    let mut request = app.signed("POST", GENERATE, pretty.as_bytes());
+    let good = app.send(&request);
+    assert_eq!(good.1["responseCode"], "2004700", "{}", good.1);
+
+    request = app.signed("POST", GENERATE, pretty.as_bytes());
+    let string = format!("POST:{GENERATE}:{}:{hash}:{TIMESTAMP}", app.token);
+    let signature = latih_core::sign_hmac(SECRET, &string).unwrap();
+    for header in &mut request.headers.0 {
+        if header.0 == "X-SIGNATURE" {
+            header.1.clone_from(&signature);
+        }
+    }
+    let (_, body) = app.send(&request);
+    assert_eq!(body["responseCode"], "4014700", "{body}");
+}
+
 #[test]
 fn full_payment() {
     let mut app = App::new();
@@ -250,6 +275,11 @@ fn every_error_code_is_reachable() {
             (
                 "4057701",
                 json!({ "originalReferenceNo": paid, "merchantId": "m", "reason": "r" }),
+            ),
+            (
+                "4007701",
+                json!({ "originalReferenceNo": pending, "merchantId": "m", "reason": "r",
+                "amount": money("999.00") }),
             ),
         ],
         &[

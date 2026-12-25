@@ -15,6 +15,10 @@ pub struct Order {
     #[serde(rename = "referenceNo")]
     pub reference: String,
     pub amount: String,
+    /// The source and beneficiary accounts of a transfer, as the provider holds
+    /// them, or those of the demo app for an order made elsewhere.
+    #[serde(skip)]
+    pub accounts: (String, String),
 }
 
 async fn post(client: &Client, url: &str, name: &str, body: &Value) -> Result<Vec<u8>, String> {

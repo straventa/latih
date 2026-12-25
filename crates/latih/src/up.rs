@@ -29,9 +29,10 @@ Routes:
   POST /_latih/target   where callbacks go, for example
                         {\"url\":\"http://127.0.0.1:3000\"}, or null
 
-Latih listens on 127.0.0.1. Any other --bind address needs a token of at least
-16 characters in the environment variable LATIH_TOKEN, which the /_latih routes
-then expect as `Authorization: Bearer <token>`.
+Latih listens on 127.0.0.1. Any other --bind address, or a --public-url whose
+host is not this computer, needs a token of at least 16 characters in the
+environment variable LATIH_TOKEN, which the /_latih routes then expect as
+`Authorization: Bearer <token>`.
 
 Without app_url in latih.toml, the demo app answers every callback.
 TEST - NOT A PAYMENT";
@@ -47,7 +48,7 @@ pub struct Args {
     /// The port, in place of the one in latih.toml; 0 picks a free one
     #[arg(long)]
     port: Option<u16>,
-    /// The address others use to reach Latih, when it is not on 127.0.0.1
+    /// The address others use to reach Latih; needs LATIH_TOKEN if not local
     #[arg(long, value_name = "URL")]
     public_url: Option<String>,
     /// A host that callbacks may go to besides this computer; may be repeated
@@ -77,6 +78,16 @@ fn hosts(address: SocketAddr, public_url: &str) -> Vec<String> {
     hosts
 }
 
+/// Whether the host of `url` is this computer.
+fn is_local(url: &str) -> bool {
+    let uri = url.parse::<hyper::Uri>().ok();
+    uri.as_ref().and_then(hyper::Uri::host).is_some_and(|host| {
+        let host = host.trim_start_matches('[').trim_end_matches(']');
+        host.eq_ignore_ascii_case("localhost")
+            || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
+    })
+}
+
 pub async fn provider(
     project: &Project,
     bind: IpAddr,
@@ -84,13 +95,16 @@ pub async fn provider(
     public_url: Option<String>,
     allow_target: &[String],
 ) -> Result<Provider, String> {
-    let token = if bind.is_loopback() {
+    // A tunnel or proxy can bring others to a loopback address.
+    let public = public_url.as_deref().is_some_and(|url| !is_local(url));
+    let token = if bind.is_loopback() && !public {
         None
     } else {
         let token = std::env::var(TOKEN_ENV).unwrap_or_default();
         if token.len() < 16 || !token.bytes().all(|b| b.is_ascii_graphic()) {
+            let who = public_url.unwrap_or_else(|| bind.to_string());
             return Err(format!(
-                "{bind} can be reached by others: set {TOKEN_ENV} to 16 or more characters"
+                "{who} can be reached by others: set {TOKEN_ENV} to 16 or more characters"
             ));
         }
         Some(token)
@@ -146,23 +160,12 @@ pub async fn provider(
     })
 }
 
-/// Whether the demo app made what this call is about.
-fn about_demo_order(demo: &DemoApp, delivery: &Delivery) -> bool {
-    let body = String::from_utf8_lossy(&delivery.body);
-    demo.orders().iter().any(|order| {
-        std::iter::once(&order.partner_reference_no)
-            .chain(&order.reference_no)
-            .any(|reference| body.contains(&format!("\"{reference}\"")))
-    })
-}
-
 async fn deliver(shared: Arc<Shared>, client: Client, delivery: Delivery) {
     // Without an address of the developer's app, the demo app answers all.
     let demo_only = lock(&shared.callback_url).is_empty();
-    let demo_answer = shared.demo.as_ref().and_then(|demo| {
-        let mut demo = lock(demo);
-        (demo_only || about_demo_order(&demo, &delivery)).then(|| demo.answer(&delivery, now()))
-    });
+    let for_demo = demo_only || lock(&shared.sandbox).for_demo(delivery.id);
+    let demo = shared.demo.as_ref().filter(|_| for_demo);
+    let demo_answer = demo.map(|demo| lock(demo).answer(&delivery, now()));
     let result = match demo_answer {
         Some(result) => result,
         None => {
@@ -193,7 +196,13 @@ async fn deliveries(shared: Arc<Shared>, client: Client) {
     let mut tick = tokio::time::interval(Duration::from_millis(100));
     loop {
         tick.tick().await;
-        let due = lock(&shared.sandbox).take_due(now());
+        let due = {
+            let mut sandbox = lock(&shared.sandbox);
+            if let Some(demo) = &shared.demo {
+                sandbox.set_demo_orders(lock(demo).orders());
+            }
+            sandbox.take_due(now())
+        };
         for delivery in due {
             let call = deliver(shared.clone(), client.clone(), delivery);
             tokio::spawn(call);

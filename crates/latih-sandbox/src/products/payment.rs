@@ -3,7 +3,7 @@
 //! (A29).
 
 use crate::core::Core;
-use crate::snap::{Call, Fail, MISSING};
+use crate::snap::{Call, Fail, BAD_FORMAT, MISSING};
 use crate::view::{Money, PaymentView};
 use crate::{products::status_text, time, Command, CommandError, Millis, Product};
 use latih_core::body_hash;
@@ -189,8 +189,9 @@ impl Payment {
         if self.status(now) != PENDING {
             return Err(Fail(405, 1));
         }
+        // Services 57 and 77 have no "invalid amount" code.
         if amount.is_some_and(|a| a != self.amount) {
-            return Err(Fail(404, 13));
+            return Err(BAD_FORMAT);
         }
         self.status = CANCELED.into();
         Ok(())
@@ -227,6 +228,24 @@ impl Payment {
             self.status = REFUNDED.into();
         }
         Ok(refund)
+    }
+
+    /// A refund made from the screen, of `amount` or of all that is left.
+    pub fn refund_by_command(
+        &mut self,
+        core: &mut Core,
+        amount: Option<String>,
+    ) -> Result<(), CommandError> {
+        let invalid = || CommandError::Invalid("the amount must be like 10000.00".into());
+        let amount = amount
+            .map(|a| Money::parse(&a).ok_or_else(invalid))
+            .transpose()?;
+        let number = core.reference();
+        self.add_refund(core, number, amount, None).map_err(|_| {
+            let why = "only a paid payment can be refunded, up to what is left";
+            CommandError::NotAllowed(why.into())
+        })?;
+        Ok(())
     }
 
     pub fn view(

@@ -26,7 +26,7 @@ Say what you did, what happened, what you expected, and which version or commit 
 | Used to send forged callbacks to a live system | Signs only with keys it made. Calls this computer only, unless `--allow-target` names a host | Stop you from naming a live host. Never do that |
 | Another web page reaches the control routes | Checks `Host` on every route, refuses another `Origin`, needs a JSON content type for commands, sends no CORS header | Protect against other programs run by users of this computer |
 | Latih used to reach internal services | Follows no redirect, never calls link-local or cloud metadata addresses, connects to the address it checked | Filter what a host you allowed does |
-| Control routes open on a network | Another bind address needs `LATIH_TOKEN` | Encrypt: there is no TLS. Use it on a trusted network only |
+| Control routes open on a network | Another bind address, or a `--public-url` whose host is not this computer, needs `LATIH_TOKEN` | Encrypt: there is no TLS. Use it on a trusted network only |
 | Secrets in CI logs | Reports repeat no header, body or secret of the app, only 7 digit response codes | Hide `GET /_latih/keys`, which returns the keys on request |
 | Test routes of your app | They are yours | Make them safe. Never put them in a production build |
 

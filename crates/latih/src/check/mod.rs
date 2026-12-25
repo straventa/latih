@@ -229,6 +229,23 @@ impl Run {
         Ok(())
     }
 
+    /// The accounts of a transfer. Both are even, so they exist (A23).
+    fn accounts(&self, order: &Order) -> (String, String) {
+        let view = lock(&self.provider.sandbox).view(now());
+        let payment = view
+            .payments
+            .iter()
+            .find(|p| p.product == self.product.product() && p.reference_no == order.reference);
+        let account = |name: &str, other: &str| {
+            let held = payment.and_then(|p| p.details[name].as_str());
+            held.unwrap_or(other).to_string()
+        };
+        (
+            account("source_account_no", "1000000000"),
+            account("beneficiary_account_no", "2000000002"),
+        )
+    }
+
     /// The part of a scenario between making the order and counting credits.
     async fn act(
         &mut self,
@@ -310,14 +327,15 @@ impl Run {
         if let Some(why) = self.skipped(scenario) {
             return Row::new(scenario, Status::Skipped, why);
         }
-        if scenario == Dropped && self.reconcile.is_none() {
+        if matches!(scenario, Late | Dropped) && self.reconcile.is_none() {
             let why = "no reconciliation route in latih.toml";
             return Row::new(scenario, Status::NotChecked, why);
         }
-        let order = match judge::create(&self.client, &self.create, self.product).await {
+        let mut order = match judge::create(&self.client, &self.create, self.product).await {
             Ok(order) => order,
             Err(why) => return Row::new(scenario, Status::NotChecked, &why),
         };
+        order.accounts = self.accounts(&order);
         let mut seen = Verdicts::new(self.product);
         if let Err(why) = self.act(scenario, &order, &mut seen).await {
             return Row::new(scenario, Status::NotChecked, &why);

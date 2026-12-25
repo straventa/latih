@@ -6,6 +6,7 @@ mod core;
 mod delivery;
 mod demo;
 mod http;
+pub mod notice;
 mod products;
 mod snap;
 mod time;
@@ -16,6 +17,8 @@ pub use crate::delivery::{Delivery, DeliveryId, DeliveryResult, Fault};
 pub use crate::demo::{DemoAction, DemoApp, DemoConfig, DemoOrder};
 pub use crate::http::{Headers, Request, Response};
 pub use crate::products::{debit, qris, transfer, va, Product};
+// What `check` shares with the provider.
+pub use crate::config::url_path;
 pub use crate::time::format as timestamp;
 pub use crate::view::{CallbackEntry, CallbackOutcome, Money, PaymentView, RequestEntry, View};
 
@@ -224,6 +227,21 @@ impl Sandbox {
         let due = self.core.take_due();
         self.settle();
         due
+    }
+
+    /// Names the orders of a `DemoApp` that stands beside the developer's app.
+    /// Their callbacks carry a token the demo app issued, never the other's.
+    pub fn set_demo_orders<'a>(&mut self, orders: impl IntoIterator<Item = &'a DemoOrder>) {
+        self.core.demo_references = orders
+            .into_iter()
+            .flat_map(|o| std::iter::once(&o.partner_reference_no).chain(&o.reference_no))
+            .cloned()
+            .collect();
+    }
+
+    /// Whether the delivery `id`, not yet answered, is for the demo app.
+    pub fn for_demo(&self, id: DeliveryId) -> bool {
+        self.core.queue.for_demo(id)
     }
 
     /// What the app answered. An unknown or repeated `id` changes nothing.

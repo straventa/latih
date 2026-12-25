@@ -200,7 +200,7 @@ impl Config {
 
 /// The path and query of an `http` or `https` URL, `/` if it has none. `None`
 /// if the text is not such a URL.
-pub(crate) fn url_path(url: &str) -> Option<&str> {
+pub fn url_path(url: &str) -> Option<&str> {
     url_parts(url).map(|(_, path)| path)
 }
 

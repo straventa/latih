@@ -6,7 +6,7 @@ use crate::client::{Answer, Client, SendError};
 use crate::project::{self, Project};
 use crate::server::now;
 use latih_core::{sign_hmac, sign_rsa, Request, Signed};
-use latih_sandbox::{timestamp, Signing};
+use latih_sandbox::{notice, timestamp, url_path, Money, Signing};
 use serde_json::{json, Value};
 use std::future::Future;
 use std::time::Duration;
@@ -53,48 +53,26 @@ pub struct Sender {
     sent: u64,
 }
 
-fn snap_path(product: ProductArg) -> &'static str {
-    match product {
-        ProductArg::Qris => "/v1.0/qr/qr-mpm-notify",
-        ProductArg::Va => "/v1.0/transfer-va/payment",
-        ProductArg::Ewallet => "/v1.0/debit/notify",
-        ProductArg::Transfer => "/v1.0/transfer/notify",
-    }
-}
-
-/// The path and query of a URL, which the signature covers.
-fn path_of(url: &str) -> &str {
-    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-    rest.find('/').map_or("/", |at| &rest[at..])
-}
-
-/// The amount plus one rupiah.
-fn other_amount(amount: &str) -> Result<String, String> {
-    let cents = amount
-        .split_once('.')
-        .filter(|(whole, part)| !whole.is_empty() && part.len() == 2)
-        .and_then(|(whole, part)| format!("{whole}{part}").parse::<u64>().ok())
-        .and_then(|cents| cents.checked_add(100))
+/// The callback `up` would send for this order.
+fn body(product: ProductArg, order: &Order, status: &str) -> Result<Value, String> {
+    let amount = Money::parse(&order.amount)
         .ok_or("the create route gave an amount that is not like 10000.00")?;
-    Ok(format!("{}.{:02}", cents / 100, cents % 100))
-}
-
-fn body(product: ProductArg, order: &Order, amount: &str, status: &str) -> Value {
-    let money = json!({ "value": amount, "currency": "IDR" });
-    let text = match status {
-        "00" => "success",
-        "03" => "pending",
-        _ => "failed",
+    let paid = notice::Paid {
+        reference_no: &order.reference,
+        partner_reference_no: &order.partner,
+        amount,
     };
-    match product {
-        ProductArg::Qris | ProductArg::Ewallet => json!({
-            "originalReferenceNo": order.reference,
-            "originalPartnerReferenceNo": order.partner,
-            "latestTransactionStatus": status,
-            "transactionStatusDesc": text,
-            "amount": money,
-            "additionalInfo": {},
-        }),
+    let time = timestamp(now());
+    Ok(match product {
+        ProductArg::Qris => notice::qris(&paid, status, None),
+        ProductArg::Ewallet => {
+            let external = now().to_string();
+            notice::debit(&paid, status, &external, &time, Some(&time), None)
+        }
+        ProductArg::Transfer => {
+            let (source, beneficiary) = &order.accounts;
+            notice::transfer(&paid, status, source, beneficiary, None)
+        }
         ProductArg::Va => {
             // The number is partnerServiceId, 8 characters, then customerNo.
             let number: Vec<char> = order.reference.chars().collect();
@@ -105,22 +83,11 @@ fn body(product: ProductArg, order: &Order, amount: &str, status: &str) -> Value
                 "virtualAccountNo": order.reference,
                 "trxId": order.partner,
                 "paymentRequestId": format!("latih-{}", order.partner),
-                "paidAmount": money,
-                "trxDateTime": timestamp(now()),
+                "paidAmount": { "value": order.amount, "currency": "IDR" },
+                "trxDateTime": time,
             })
         }
-        ProductArg::Transfer => json!({
-            "originalReferenceNo": order.reference,
-            "originalPartnerReferenceNo": order.partner,
-            "responseCode": "2000000",
-            "responseMessage": "Request has been processed successfully",
-            "amount": money,
-            "additionalInfo": {
-                "latestTransactionStatus": status,
-                "transactionStatusDesc": text,
-            },
-        }),
-    }
+    })
 }
 
 impl Sender {
@@ -143,7 +110,7 @@ impl Sender {
             provider_key: project.secret(project::PROVIDER_PRIVATE)?,
             other_key: project.secret(project::OTHER_PRIVATE)?,
             signing: project.settings.signing,
-            url: address(snap_path(product)),
+            url: address(notice::path(product.product())),
             token_url: address(TOKEN_PATH),
             token: None,
             sent: 0,
@@ -190,28 +157,23 @@ impl Sender {
             Change::Status(status) => status,
             _ => "00",
         };
-        let mut amount = order.amount.clone();
+        let product = self.product.product();
+        let failed = |why: latih_sandbox::CommandError| why.to_string();
+        let mut content = body(self.product, order, status)?;
         if change == Change::Amount {
-            amount = other_amount(&amount)?;
+            notice::change_amount(product, &mut content).map_err(failed)?;
         }
-        let signed_body = body(self.product, order, &amount, status)
-            .to_string()
-            .into_bytes();
-        let sent_body = match change {
-            Change::Body => {
-                let amount = other_amount(&amount)?;
-                body(self.product, order, &amount, status)
-                    .to_string()
-                    .into_bytes()
-            }
-            _ => signed_body.clone(),
-        };
+        let signed_body = content.to_string().into_bytes();
+        if change == Change::Body {
+            notice::change_amount(product, &mut content).map_err(failed)?;
+        }
+        let sent_body = content.to_string().into_bytes();
         let token = match (self.signing, change) {
             (Signing::Rsa, _) => None,
             (Signing::Hmac, Change::UnknownToken) => Some(format!("latih-never-issued-{}", now())),
             (Signing::Hmac, _) => Some(self.app_token().await?),
         };
-        let mut path = path_of(&self.url).to_string();
+        let mut path = url_path(&self.url).unwrap_or("/").to_string();
         if change == Change::Path {
             path.push_str("/other");
         }

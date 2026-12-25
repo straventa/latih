@@ -146,6 +146,9 @@ struct Account {
     created: bool,
     bill: Bill,
     paid: Vec<Paid>,
+    /// A payment was taken once, even if it was forgotten since.
+    #[serde(default)]
+    had_payment: bool,
     /// Why the bill inquiry failed.
     reason: Option<String>,
 }
@@ -274,11 +277,12 @@ impl Account {
             return Err(CommandError::NotAllowed(why.into()));
         }
         // The first one has the ID of the number, as its callbacks show it.
-        let id = if self.paid.is_empty() {
-            self.payment.reference_no.clone()
-        } else {
+        let id = if self.had_payment {
             core.reference()
+        } else {
+            self.payment.reference_no.clone()
         };
+        self.had_payment = true;
         self.paid.push(Paid {
             id,
             amount,
@@ -326,8 +330,6 @@ impl Account {
             path: PAYMENT_PATH,
             url: None,
             body: Value::Object(data),
-            amount_at: Some("/paidAmount/value"),
-            status_at: None,
             accept: Accept::Codes(codes.map(String::from).to_vec()),
             retry: true,
         }
@@ -351,8 +353,6 @@ impl Account {
             path: INQUIRY_PATH,
             url: None,
             body,
-            amount_at: keyed.map(|_| "/amount/value"),
-            status_at: None,
             accept: Accept::Codes(vec!["2002400".into()]),
             // A customer is waiting.
             retry: false,
@@ -634,6 +634,7 @@ impl State {
             created: true,
             bill,
             paid: Vec::new(),
+            had_payment: false,
             reason: None,
         };
         let account = account.map_or_else(|| new.account_no(), str::to_string);
@@ -812,6 +813,7 @@ impl State {
             created: false,
             bill: Bill::default(),
             paid: Vec::new(),
+            had_payment: false,
             reason: None,
         };
         core.notify(new.inquiry_notice(keyed), fault)?;

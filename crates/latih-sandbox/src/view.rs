@@ -23,7 +23,7 @@ pub struct Money(pub u64);
 
 impl Money {
     /// Up to 16 digits, a point, then 2 digits.
-    pub(crate) fn parse(value: &str) -> Option<Money> {
+    pub fn parse(value: &str) -> Option<Money> {
         let (whole, part) = value.split_once('.')?;
         let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
         if whole.is_empty() || whole.len() > 16 || part.len() != 2 {
@@ -135,7 +135,7 @@ impl Core {
     /// Hides the client secret, access tokens and PEM keys.
     pub(crate) fn scrub(&self, text: &str) -> String {
         let mut text = text.replace(&self.config.client_secret, "[hidden]");
-        if let Some(token) = self.queue.app_token() {
+        for token in self.queue.app_tokens() {
             text = text.replace(token, "[hidden]");
         }
         if let Some(at) = text.find("-----BEGIN") {
@@ -174,12 +174,9 @@ impl Core {
         let secrets = [Some(self.config.client_secret.as_str()), token];
         let longest = secrets
             .into_iter()
-            .chain([
-                self.queue.app_token(),
-                Some("-----BEGIN"),
-                Some(TOKEN_PREFIX),
-            ])
+            .chain([Some("-----BEGIN"), Some(TOKEN_PREFIX)])
             .flatten()
+            .chain(self.queue.app_tokens())
             .map(str::len)
             .max()
             .unwrap_or_default();

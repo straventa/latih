@@ -111,7 +111,7 @@ An app that already credited a payment answers `2005200`. Answering `409` to a g
 - A rejection must be a 4xx. A crash, 404 or timeout is a failure. A different 4xx code is a warning.
 - If `paid` fails, every other scenario is "not checked".
 - Without the probe, credit checks are "not checked", never "passed".
-- `dropped` is "not checked" when the app has no reconciliation route. The report says so.
+- `late` and `dropped` are "not checked" when the app has no reconciliation route. The report says so.
 - A failure outranks "not checked". Exit 0: all passed or skipped on purpose. Exit 1: a check failed. Exit 2: Latih could not run, or something was not checked.
 
 ```
@@ -146,7 +146,7 @@ QR content is `LATIH-TEST-<reference>`, which no wallet can pay.
 | Used to send forged callbacks to a live system | `check` and `up` sign only with keys Latih made. Only loopback targets by default; others need `--allow-target` |
 | Another web page reaching the local control routes | Check the `Host` header on every route, refuse any `Origin` but Latih's own page |
 | The hosted sandbox used to attack others | Proof that the developer owns the target, limits, and an off switch; see [design.md](design.md) |
-| Control routes open on a network | Any other bind address needs a token |
+| Control routes open on a network | Any other bind address, or a public address that is not this computer, needs a token |
 | Latih used to reach internal services | One outbound client: no redirects, no cloud metadata addresses, connect only to the address that was checked |
 | Secrets in CI logs | Hide tokens, signatures and secrets in every report |
 | A report used as payment proof | "TEST - NOT A PAYMENT" in every output |

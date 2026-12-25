@@ -34,6 +34,9 @@ pub(crate) struct Core {
     pub requests: VecDeque<RequestEntry>,
     pub callbacks: VecDeque<CallbackEntry>,
     pub queue: Queue,
+    /// References of the demo app's orders: it receives their callbacks.
+    #[serde(default)]
+    pub demo_references: Vec<String>,
 }
 
 /// A real minute, and what was counted in it.
@@ -74,6 +77,7 @@ impl Core {
             requests: VecDeque::new(),
             callbacks: VecDeque::new(),
             queue: Queue::default(),
+            demo_references: Vec::new(),
         }
     }
 

@@ -3,16 +3,16 @@
 
 use crate::core::{push_bounded, Core};
 use crate::delivery::{Accept, Notice, Sent};
+use crate::notice;
 use crate::products::payment::{self, fingerprint, Payment, Record, FAILED, PENDING, SUCCESS};
 use crate::products::{status_text, Product};
 use crate::snap::{Call, Fail, Route, Success, BAD_FORMAT, MISSING};
-use crate::view::{Money, PaymentView};
+use crate::view::PaymentView;
 use crate::{time, CommandError, Fault, Millis, Outcome};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 
-const NOTIFY_PATH: &str = "/v1.0/debit/notify";
 /// How long a payment is open when the app gives no `validUpTo` (A16).
 const OPEN_MS: u64 = 15 * 60 * 1000;
 
@@ -73,30 +73,26 @@ fn notice(order: &Order, now: Millis, fault: Option<Fault>) -> Notice {
         (PENDING, Some(_)) => SUCCESS,
         (status, _) => status,
     };
-    let mut body = json!({
-        "originalReferenceNo": payment.reference_no,
-        "originalPartnerReferenceNo": payment.partner_reference_no,
-        "originalExternalId": payment.external_id,
-        "latestTransactionStatus": status,
-        "transactionStatusDesc": status_text(status),
-        "amount": payment.amount.json(),
-        "createdTime": time::format(payment.created_at),
-        "additionalInfo": {},
-    });
-    if let Some(at) = payment.paid_at {
-        body["finishedTime"] = time::format(at).into();
-    }
-    if let Some(store) = &payment.store_id {
-        body["externalStoreId"] = store.as_str().into();
-    }
+    let paid = notice::Paid {
+        reference_no: &payment.reference_no,
+        partner_reference_no: &payment.partner_reference_no,
+        amount: payment.amount,
+    };
+    let finished = payment.paid_at.map(time::format);
+    let body = notice::debit(
+        &paid,
+        status,
+        &payment.external_id,
+        &time::format(payment.created_at),
+        finished.as_deref(),
+        payment.store_id.as_deref(),
+    );
     Notice {
         product: Product::Debit,
         reference: payment.reference_no.clone(),
-        path: NOTIFY_PATH,
+        path: notice::path(Product::Debit),
         url: order.notify_url.clone(),
         body,
-        amount_at: Some("/amount/value"),
-        status_at: Some("/latestTransactionStatus"),
         accept: Accept::Codes(vec!["2005600".into()]),
         retry: true,
     }
@@ -330,24 +326,7 @@ impl State {
                 data = order.customer_return(core);
             }
             Command::Expire { .. } => order.payment.expire(now)?,
-            Command::Refund { amount, .. } => {
-                let amount = amount
-                    .map(|a| {
-                        Money::parse(&a).ok_or_else(|| {
-                            CommandError::Invalid("the amount must be like 10000.00".into())
-                        })
-                    })
-                    .transpose()?;
-                let number = core.reference();
-                order
-                    .payment
-                    .add_refund(core, number, amount, None)
-                    .map_err(|_| {
-                        CommandError::NotAllowed(
-                            "only a paid payment can be refunded, up to what is left".into(),
-                        )
-                    })?;
-            }
+            Command::Refund { amount, .. } => order.payment.refund_by_command(core, amount)?,
             Command::Notify { fault, .. } => core.notify(notice(&order, now, fault), fault)?,
         }
         *stored = order;

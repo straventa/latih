@@ -2,16 +2,16 @@
 
 use crate::core::{push_bounded, Core};
 use crate::delivery::{Accept, Notice, Sent};
+use crate::notice;
 use crate::products::payment::{self, fingerprint, Payment, FAILED, PENDING, SUCCESS};
 use crate::products::{status_text, Product};
 use crate::snap::{Call, Fail, Route, Success, BAD_FORMAT, MISSING};
-use crate::view::{Money, PaymentView};
+use crate::view::PaymentView;
 use crate::{time, CommandError, Fault, Millis, Outcome};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 
-const NOTIFY_PATH: &str = "/v1.0/qr/qr-mpm-notify";
 /// How long a QR is open when the app gives no `validityPeriod`.
 const OPEN_MS: u64 = 15 * 60 * 1000;
 
@@ -21,25 +21,18 @@ fn notice(payment: &Payment, now: Millis, fault: Option<Fault>) -> Notice {
         (PENDING, Some(_)) => SUCCESS,
         (status, _) => status,
     };
-    let mut body = json!({
-        "originalReferenceNo": payment.reference_no,
-        "originalPartnerReferenceNo": payment.partner_reference_no,
-        "latestTransactionStatus": status,
-        "transactionStatusDesc": status_text(status),
-        "amount": payment.amount.json(),
-        "additionalInfo": {},
-    });
-    if let Some(store) = &payment.store_id {
-        body["externalStoreId"] = store.as_str().into();
-    }
+    let paid = notice::Paid {
+        reference_no: &payment.reference_no,
+        partner_reference_no: &payment.partner_reference_no,
+        amount: payment.amount,
+    };
+    let body = notice::qris(&paid, status, payment.store_id.as_deref());
     Notice {
         product: Product::Qris,
         reference: payment.reference_no.clone(),
-        path: NOTIFY_PATH,
+        path: notice::path(Product::Qris),
         url: None,
         body,
-        amount_at: Some("/amount/value"),
-        status_at: Some("/latestTransactionStatus"),
         accept: Accept::Codes(vec!["2005200".into()]),
         retry: true,
     }
@@ -241,23 +234,7 @@ impl State {
                 core.notify(notice(&payment, now, fault), fault)?;
             }
             Command::Expire { .. } => payment.expire(now)?,
-            Command::Refund { amount, .. } => {
-                let amount = amount
-                    .map(|a| {
-                        Money::parse(&a).ok_or_else(|| {
-                            CommandError::Invalid("the amount must be like 10000.00".into())
-                        })
-                    })
-                    .transpose()?;
-                let number = core.reference();
-                payment
-                    .add_refund(core, number, amount, None)
-                    .map_err(|_| {
-                        CommandError::NotAllowed(
-                            "only a paid payment can be refunded, up to what is left".into(),
-                        )
-                    })?;
-            }
+            Command::Refund { amount, .. } => payment.refund_by_command(core, amount)?,
             Command::Notify { fault, .. } => core.notify(notice(&payment, now, fault), fault)?,
         }
         *stored = payment;

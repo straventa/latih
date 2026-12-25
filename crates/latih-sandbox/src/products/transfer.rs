@@ -4,6 +4,7 @@
 
 use crate::core::{push_bounded, Core};
 use crate::delivery::{Accept, Notice, Sent};
+use crate::notice;
 use crate::products::payment::{self, fingerprint, Payment, Record, FAILED, PENDING, SUCCESS};
 use crate::products::{status_text, Product};
 use crate::snap::{Call, Fail, Route, Success, BAD_FORMAT, MISSING};
@@ -13,7 +14,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 
-const NOTIFY_PATH: &str = "/v1.0/transfer/notify";
 const ACCOUNT_NAME: &str = "Latih Test Account";
 const BANK_NAME: &str = "LATIH TEST BANK";
 /// How long the reply to the timeout account is held back.
@@ -82,31 +82,24 @@ impl Transfer {
             (PENDING, Some(_)) => SUCCESS,
             (status, _) => status,
         };
-        let mut body = json!({
-            "originalReferenceNo": self.payment.reference_no,
-            "originalPartnerReferenceNo": self.payment.partner_reference_no,
-            // The outcome is in `additionalInfo`, also for a failure (A18).
-            "responseCode": "2000000",
-            "responseMessage": "Successful",
-            "amount": self.payment.amount.json(),
-            "beneficiaryAccountNo": self.beneficiary,
-            "sourceAccountNo": self.source,
-            "additionalInfo": {
-                "latestTransactionStatus": status,
-                "transactionStatusDesc": status_text(status),
-            },
-        });
-        if let Some(code) = &self.bank_code {
-            body["beneficiaryBankCode"] = code.as_str().into();
-        }
+        let paid = notice::Paid {
+            reference_no: &self.payment.reference_no,
+            partner_reference_no: &self.payment.partner_reference_no,
+            amount: self.payment.amount,
+        };
+        let body = notice::transfer(
+            &paid,
+            status,
+            &self.source,
+            &self.beneficiary,
+            self.bank_code.as_deref(),
+        );
         Notice {
             product: Product::Transfer,
             reference: self.payment.reference_no.clone(),
-            path: NOTIFY_PATH,
+            path: notice::path(Product::Transfer),
             url: None,
             body,
-            amount_at: Some("/amount/value"),
-            status_at: Some("/additionalInfo/latestTransactionStatus"),
             accept: Accept::AnyOk,
             retry: true,
         }

@@ -131,7 +131,48 @@ fn is_bare_key(text: &str) -> bool {
     STANDARD.decode(base64).is_ok_and(|der| {
         SubjectPublicKeyInfoRef::try_from(der.as_slice()).is_ok()
             || PrivateKeyInfoRef::try_from(der.as_slice()).is_ok()
+            || is_other_key(&der)
     })
+}
+
+/// Whether the DER is a PKCS#1 public or private key, or a certificate, going
+/// by the types of its parts.
+fn is_other_key(der: &[u8]) -> bool {
+    const INTEGER: u8 = 0x02;
+    const BIT_STRING: u8 = 0x03;
+    const SEQUENCE: u8 = 0x30;
+    let Some((SEQUENCE, mut parts, [])) = der_value(der) else {
+        return false;
+    };
+    let mut tags = Vec::new();
+    while !parts.is_empty() {
+        let Some((tag, _, rest)) = der_value(parts) else {
+            return false;
+        };
+        tags.push(tag);
+        parts = rest;
+    }
+    match tags[..] {
+        [INTEGER, INTEGER] | [SEQUENCE, SEQUENCE, BIT_STRING] => true,
+        // RSAPrivateKey: a version and eight numbers, or more.
+        _ => tags.len() >= 9 && tags.iter().take(9).all(|tag| *tag == INTEGER),
+    }
+}
+
+/// The tag and content of the first DER value, and what follows it.
+fn der_value(der: &[u8]) -> Option<(u8, &[u8], &[u8])> {
+    let (&[tag, first], rest) = der.split_first_chunk()?;
+    let (length, rest) = match first {
+        0..=0x7f => (usize::from(first), rest),
+        0x81..=0x84 => {
+            let (bytes, rest) = rest.split_at_checked(usize::from(first & 0x7f))?;
+            let length = bytes.iter().fold(0, |n, b| (n << 8) | usize::from(*b));
+            (length, rest)
+        }
+        _ => return None,
+    };
+    let (content, rest) = rest.split_at_checked(length)?;
+    Some((tag, content, rest))
 }
 
 fn mac(client_secret: &str, string_to_sign: &str) -> Result<Hmac<Sha512>, KeyError> {

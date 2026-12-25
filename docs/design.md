@@ -115,7 +115,7 @@ The web code calls one `Transport` interface with two forms: the wasm module in 
 
 ## Rules for the local simulator
 
-- It listens on 127.0.0.1. Any other address needs a token.
+- It listens on 127.0.0.1. Any other address, or a `--public-url` whose host is not this computer, needs a token.
 - Every route checks `Host`, which stops DNS rebinding.
 - A request with an `Origin` other than its own page is refused, and no CORS header is ever sent.
 - Commands need `Content-Type: application/json`, so another website's form cannot send one.

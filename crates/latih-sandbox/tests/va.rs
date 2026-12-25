@@ -127,6 +127,20 @@ fn bill(inquiry: &Delivery) -> Value {
 }
 
 #[test]
+fn a_payment_after_update_status_n_has_a_new_id() {
+    let mut app = App::new();
+    let reference = create(&mut app, order("001", "trx-1", "C", "10000.00"));
+    pay(&mut app, &reference, None).unwrap();
+    let first = json_of(&one(&mut app))["paymentRequestId"].clone();
+    let taken_back = number("001", json!({ "trxId": "trx-1", "paidStatus": "N" }));
+    let (code, reply) = call(&mut app, UPDATE_STATUS, taken_back);
+    assert_eq!(code, "2002900", "{reply}");
+    pay(&mut app, &reference, None).unwrap();
+    let second = json_of(&one(&mut app))["paymentRequestId"].clone();
+    assert_ne!(first, second);
+}
+
+#[test]
 fn a_created_number_is_paid() {
     let mut app = App::new();
     let mut body = order("001", "trx-1", "C", "10000.00");

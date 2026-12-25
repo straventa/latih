@@ -479,6 +479,11 @@ fn every_error_code_is_reachable() {
                     "4055701",
                     json!({ "originalPartnerReferenceNo": "order-1" }),
                 ),
+                (
+                    "4005701",
+                    json!({ "originalPartnerReferenceNo": "pending",
+                    "amount": money("999.00") }),
+                ),
             ],
         ),
         (

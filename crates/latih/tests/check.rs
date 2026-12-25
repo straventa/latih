@@ -4,7 +4,10 @@ mod common;
 
 use common::*;
 use serde_json::Value;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpListener;
 use std::path::Path;
+use std::sync::mpsc;
 
 const PRODUCTS: [&str; 4] = ["qris", "va", "ewallet", "transfer"];
 
@@ -155,11 +158,73 @@ fn what_cannot_be_checked_is_never_a_pass() {
 #[test]
 fn a_taken_port_is_said_clearly() {
     let dir = folder("port-taken");
-    let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let taken = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = taken.local_addr().unwrap().port();
     let line = format!("port = {port}");
     init(&dir, &[("port", &line)]);
     let done = latih(&dir, &["check"], &[]);
     assert_eq!(done.code, 2);
     assert!(done.err.contains("cannot listen on port"), "{}", done.err);
+}
+
+#[test]
+fn late_without_a_reconciliation_route_is_not_checked() {
+    let (dir, _app) = project("no-reconcile", "rsa", "");
+    let toml = std::fs::read_to_string(dir.join("latih.toml")).unwrap();
+    let toml = toml.replace("reconcile_path", "# reconcile_path");
+    std::fs::write(dir.join("latih.toml"), toml).unwrap();
+    let (code, rows) = check(&dir, "qris");
+    assert_eq!(with_status(&rows, "not_checked"), ["late", "dropped"]);
+    assert_eq!(code, 2);
+}
+
+/// An app that makes one order and keeps the bodies of the callbacks.
+fn recording_app() -> (u16, mpsc::Receiver<Value>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (send, receive) = mpsc::channel();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let mut reader = BufReader::new(stream);
+            let (mut line, mut first, mut length) = (String::new(), String::new(), 0);
+            while reader.read_line(&mut line).unwrap_or(0) > 2 {
+                if first.is_empty() {
+                    first = line.clone();
+                }
+                if let Some(n) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = n.trim().parse().unwrap();
+                }
+                line.clear();
+            }
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).unwrap();
+            let reply = if first.starts_with("POST /latih/create") {
+                r#"{"partnerReferenceNo":"a","referenceNo":"b","amount":"1.00"}"#
+            } else {
+                if first.contains("/notify") {
+                    let _ = send.send(serde_json::from_slice(&body).unwrap_or_default());
+                }
+                "{}"
+            };
+            let _ = write!(
+                reader.get_mut(),
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
+                reply.len()
+            );
+        }
+    });
+    (port, receive)
+}
+
+#[test]
+fn a_transfer_notice_names_both_accounts_as_up_does() {
+    let dir = folder("transfer-notice");
+    let (app, bodies) = recording_app();
+    let app_url = format!("app_url = \"http://127.0.0.1:{app}\"");
+    let port = format!("port = {}", free_port());
+    init(&dir, &[("app_url", &app_url), ("port", &port)]);
+    latih(&dir, &["check", "--product", "transfer"], &[]);
+    let notice = bodies.recv_timeout(LIMIT).expect("no callback");
+    assert!(notice["beneficiaryAccountNo"].is_string(), "{notice}");
+    assert!(notice["sourceAccountNo"].is_string(), "{notice}");
 }
