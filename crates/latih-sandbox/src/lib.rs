@@ -4,6 +4,7 @@
 mod config;
 mod core;
 mod delivery;
+mod demo;
 mod http;
 mod products;
 mod snap;
@@ -12,6 +13,7 @@ mod view;
 
 pub use crate::config::{Config, ConfigError, Limits, Signing};
 pub use crate::delivery::{Delivery, DeliveryId, DeliveryResult, Fault};
+pub use crate::demo::{DemoAction, DemoApp, DemoConfig, DemoOrder};
 pub use crate::http::{Headers, Request, Response};
 pub use crate::products::{debit, qris, transfer, va, Product};
 pub use crate::view::{CallbackEntry, CallbackOutcome, Money, PaymentView, RequestEntry, View};

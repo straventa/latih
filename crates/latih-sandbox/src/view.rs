@@ -2,7 +2,7 @@
 //! secret or an access token.
 
 use crate::core::{Core, TOKEN_PREFIX};
-use crate::{time, Command, DeliveryId, Fault, Millis, NextReply, Product};
+use crate::{time, Command, Delivery, DeliveryId, Fault, Millis, NextReply, Product};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -11,6 +11,9 @@ const LOG_BYTES: usize = 2048;
 const LOG_HEADERS: usize = 32;
 /// Bytes of all header names and values of one entry.
 const LOG_HEADER_BYTES: usize = 8192;
+/// A callback's `curl` text, counted as it is in JSON. A longer one is left
+/// out, as a cut command cannot be run.
+const LOG_CURL_BYTES: usize = 8192;
 /// Bytes of a method or header name.
 const LOG_NAME_BYTES: usize = 64;
 
@@ -108,6 +111,10 @@ pub struct CallbackEntry {
     /// The app's answer, or why there is none.
     pub answer: String,
     pub next_retry_at: Option<String>,
+    /// A `curl` command that sends this callback, with its test signature and
+    /// without the access token. There is one if the callback was sent, or had
+    /// no address to go to.
+    pub curl: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -199,6 +206,25 @@ impl Core {
         }
         text.truncate(end);
         text
+    }
+
+    /// The `curl` text of a callback for the log.
+    pub(crate) fn log_curl(&self, delivery: &Delivery) -> Option<String> {
+        let mut shown = delivery.clone();
+        // Hidden before quoting, which could split a secret.
+        shown.url = self.scrub(&shown.url);
+        shown.body = self
+            .scrub(&String::from_utf8_lossy(&shown.body))
+            .into_bytes();
+        for (name, value) in &mut shown.headers.0 {
+            if name == "Authorization" {
+                *value = "Bearer [hidden]".into();
+            }
+        }
+        let curl = shown.curl();
+        serde_json::to_string(&curl)
+            .is_ok_and(|json| json.len() <= LOG_CURL_BYTES)
+            .then_some(curl)
     }
 
     pub(crate) fn log_headers(&self, headers: &crate::Headers) -> Vec<(String, String)> {

@@ -35,6 +35,23 @@ pub enum Explanation {
     Unknown,
 }
 
+impl fmt::Display for Explanation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Explanation::Valid => f.write_str("the signature is correct"),
+            Explanation::Mistake(mistake) => mistake.fmt(f),
+            Explanation::MalformedBody => f.write_str("the body ends inside a JSON string"),
+            Explanation::SignatureNotBase64 => f.write_str("the signature is not base64"),
+            Explanation::SignatureIsHex => {
+                f.write_str("the signature is in hex; send it in base64")
+            }
+            Explanation::Unknown => f.write_str(
+                "the signature does not match; check the key or secret and the string to sign",
+            ),
+        }
+    }
+}
+
 /// A known way to get the string to sign wrong.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mistake {

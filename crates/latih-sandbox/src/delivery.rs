@@ -13,6 +13,9 @@ use std::fmt;
 
 const TOKEN_PATH: &str = "/v1.0/access-token/b2b";
 const CHANNEL_ID: &str = "95221";
+/// Stands in for the app's address in the `curl` text when there is none. The
+/// signature covers the path only, so the reader may change this part.
+const NO_ADDRESS_BASE: &str = "http://localhost:3000";
 /// How long the app has to answer.
 const TIMEOUT_MS: u64 = 5_000;
 /// A delivery with no answer after this long counts as failed. Real time: it
@@ -326,8 +329,7 @@ impl Core {
             return Ok(());
         }
         if url.as_deref().and_then(url_path).is_none() {
-            let why = "no usable callback address";
-            self.abandon(&job, CallbackOutcome::NotSent, why);
+            self.no_address(&job);
             return Ok(());
         }
         let jobs = match fault {
@@ -393,6 +395,21 @@ impl Core {
         self.report(job, None, false, None);
     }
 
+    /// Like `abandon`, and logs the `curl` text to send the callback by hand.
+    fn no_address(&mut self, job: &Job) {
+        let id = DeliveryId(self.next_number());
+        let addressed = Job {
+            url: format!("{NO_ADDRESS_BASE}{}", job.path),
+            ..job.clone()
+        };
+        let delivery = self.build(id, &addressed);
+        let mut entry = self.entry(id, job, CallbackOutcome::NotSent);
+        entry.answer = "no usable callback address".into();
+        entry.curl = self.log_curl(&delivery);
+        self.log_entry(entry);
+        self.report(job, None, false, None);
+    }
+
     fn entry(&self, id: DeliveryId, job: &Job, outcome: CallbackOutcome) -> CallbackEntry {
         CallbackEntry {
             id,
@@ -408,6 +425,7 @@ impl Core {
             status: None,
             answer: String::new(),
             next_retry_at: None,
+            curl: None,
         }
     }
 
@@ -586,6 +604,7 @@ impl Core {
                 let delivery = self.build(id, &job);
                 let mut entry = self.entry(id, &job, CallbackOutcome::Waiting);
                 entry.headers = self.log_headers(&delivery.headers);
+                entry.curl = self.log_curl(&delivery);
                 self.log_entry(entry);
                 let token = delivery.headers.get("Authorization");
                 let token = token.and_then(|a| a.strip_prefix("Bearer "));
@@ -703,6 +722,7 @@ impl Core {
             // The answer holds the token, so it is not kept.
             answer: "access token request".into(),
             next_retry_at: None,
+            curl: None,
         };
         self.log_entry(entry);
         let now = self.now();

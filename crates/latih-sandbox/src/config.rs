@@ -247,6 +247,10 @@ pub enum ConfigError {
     AppPublicKey(KeyError),
     ProviderPrivateKey(KeyError),
     OtherPrivateKey(KeyError),
+    /// Of the demo app.
+    AppPrivateKey(KeyError),
+    /// Of the demo app.
+    ProviderPublicKey(KeyError),
     SameKeys,
     Url,
     TransferStatus,
@@ -263,6 +267,8 @@ impl fmt::Display for ConfigError {
             ConfigError::AppPublicKey(e) => write!(f, "app public key: {e}"),
             ConfigError::ProviderPrivateKey(e) => write!(f, "provider private key: {e}"),
             ConfigError::OtherPrivateKey(e) => write!(f, "other private key: {e}"),
+            ConfigError::AppPrivateKey(e) => write!(f, "app private key: {e}"),
+            ConfigError::ProviderPublicKey(e) => write!(f, "provider public key: {e}"),
             ConfigError::SameKeys => f.write_str("the other private key must differ"),
             ConfigError::Url => f.write_str("an address is not a plain http or https URL"),
             ConfigError::TransferStatus => {

@@ -177,24 +177,12 @@ fn refuse(service: &str, failure: Fail, mistake: impl Into<String>) -> Reply {
 
 /// A 401 for a wrong signature, with the string that was expected to be signed.
 fn wrong_signature(service: &str, found: Explanation, signed: &Signed, timestamp: &str) -> Reply {
-    let mut r = refuse(service, UNAUTHORIZED, explanation(found));
+    let mut r = refuse(service, UNAUTHORIZED, found.to_string());
     let string = signed.string_to_sign(timestamp).ok();
     if let (Some(string), Some(info)) = (string, r.body.get_mut("additionalInfo")) {
         info["stringToSign"] = string.into();
     }
     r
-}
-
-fn explanation(found: Explanation) -> String {
-    match found {
-        Explanation::Mistake(mistake) => mistake.to_string(),
-        Explanation::MalformedBody => "the body ends inside a JSON string".into(),
-        Explanation::SignatureNotBase64 => "the signature is not base64".into(),
-        Explanation::SignatureIsHex => "the signature is in hex; send it in base64".into(),
-        Explanation::Valid | Explanation::Unknown => {
-            "the signature does not match; check the key or secret and the string to sign".into()
-        }
-    }
 }
 
 pub(crate) fn handle(core: &mut Core, products: &mut Products, request: &Request) -> Response {
