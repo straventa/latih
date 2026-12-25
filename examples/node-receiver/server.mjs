@@ -61,11 +61,28 @@ async function post(path, body, headers) {
     redirect: "error",
   });
   const reply = await response.json();
-  if (!response.ok) throw new Error(`the provider answered ${reply.responseCode}`);
+  if (!response.ok) {
+    const error = new Error(`the provider answered ${reply.responseCode}`);
+    error.code = reply.responseCode;
+    throw error;
+  }
   return reply;
 }
 
+/** A signed call. A token the provider no longer knows is replaced once. */
 async function call(path, value) {
+  try {
+    return await signedCall(path, value);
+  } catch (error) {
+    // 401, any service, case 01: invalid token. `latih check` forgets tokens
+    // each time it starts.
+    if (!/^401..01$/.test(error.code)) throw error;
+    providerToken = null;
+    return signedCall(path, value);
+  }
+}
+
+async function signedCall(path, value) {
   if (!providerToken || providerToken.ends < Date.now()) {
     const time = timestamp();
     const signature = sign("sha256", Buffer.from(`${clientId}|${time}`), privateKey);
