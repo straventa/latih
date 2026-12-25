@@ -1,5 +1,39 @@
-use crate::{body_hash, sha256_hex, Request, Signed};
+use crate::sign::ParsedKey;
+use crate::{body_hash, minify, sha256_hex, KeyError, Request, Signed};
+use base64::{engine::general_purpose::STANDARD, Engine};
 use std::fmt;
+
+/// What the signature is checked with. `Debug` hides the secret.
+#[derive(Clone, Copy)]
+pub enum Key<'a> {
+    /// The signer's RSA public key in PEM.
+    RsaPublic(&'a str),
+    /// The client secret, for HMAC.
+    Secret(&'a str),
+}
+
+impl fmt::Debug for Key<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Key::RsaPublic(_) => "RsaPublic([hidden])",
+            Key::Secret(_) => "Secret([hidden])",
+        })
+    }
+}
+
+/// Why a signature did or did not verify.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Explanation {
+    Valid,
+    Mistake(Mistake),
+    /// The body ends inside a JSON string.
+    MalformedBody,
+    SignatureNotBase64,
+    /// The signature is right but written in hex; it must be base64.
+    SignatureIsHex,
+    /// No known mistake fits: a wrong key or secret is the likely cause.
+    Unknown,
+}
 
 /// A known way to get the string to sign wrong.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -13,6 +47,9 @@ pub enum Mistake {
     QueryMissing,
     BearerInToken,
     TokenMissing,
+    EscapedSlashes,
+    PathPrefix,
+    FullUrl,
 }
 
 impl fmt::Display for Mistake {
@@ -33,25 +70,86 @@ impl fmt::Display for Mistake {
             Mistake::TokenMissing => {
                 "the access token is missing from the string; the symmetric form needs it"
             }
+            Mistake::EscapedSlashes => {
+                "\"/\" is escaped as \"\\/\" in the signed body or the sent one, but not both"
+            }
+            Mistake::PathPrefix => "the path has an extra prefix; sign the relative path only",
+            Mistake::FullUrl => "the full URL was signed; sign the relative path only",
         })
     }
 }
 
-/// Finds the known mistake behind a signature that did not verify. `matches`
-/// says whether the received signature fits a string. `None` means no known
-/// mistake fits: a wrong key or secret is then the likely cause.
+/// Checks `signature`, as received, and finds the known mistake if it is wrong.
+/// `base_url` is what the signer may have put before the path, for example
+/// `https://example.com/api` or `/api`. An error means the key is unusable.
 pub fn explain(
     signed: &Signed<'_>,
     timestamp: &str,
-    matches: impl Fn(&str) -> bool,
-) -> Option<Mistake> {
-    candidates(signed, timestamp)
+    signature: &str,
+    key: Key<'_>,
+    base_url: Option<&str>,
+) -> Result<Explanation, KeyError> {
+    let key = match key {
+        Key::RsaPublic(pem) => ParsedKey::rsa(pem)?,
+        Key::Secret(secret) => ParsedKey::hmac(secret)?,
+    };
+    let Ok(expected) = signed.string_to_sign(timestamp) else {
+        return Ok(Explanation::MalformedBody);
+    };
+    let decoded = STANDARD.decode(signature).ok();
+    if decoded
+        .as_ref()
+        .is_some_and(|bytes| key.matches(&expected, bytes))
+    {
+        return Ok(Explanation::Valid);
+    }
+    // Hex digits are also base64 characters, so this comes before the next check.
+    if from_hex(signature).is_some_and(|bytes| key.matches(&expected, &bytes)) {
+        return Ok(Explanation::SignatureIsHex);
+    }
+    let Some(bytes) = decoded.filter(|bytes| !bytes.is_empty()) else {
+        return Ok(Explanation::SignatureNotBase64);
+    };
+    Ok(candidates(signed, timestamp, base_url)
         .into_iter()
-        .find(|(_, string)| matches(string))
-        .map(|(mistake, _)| mistake)
+        .find(|(_, string)| key.matches(string, &bytes))
+        .map_or(Explanation::Unknown, |(mistake, _)| {
+            Explanation::Mistake(mistake)
+        }))
 }
 
-fn candidates(signed: &Signed<'_>, ts: &str) -> Vec<(Mistake, String)> {
+fn from_hex(text: &str) -> Option<Vec<u8>> {
+    let digit = |b: u8| char::from(b).to_digit(16);
+    let pairs = text.as_bytes().chunks(2);
+    pairs
+        .map(|pair| match *pair {
+            [high, low] => u8::try_from(digit(high)? * 16 + digit(low)?).ok(),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The minified body with every `/` written as `\/`, and with every `\/`
+/// written as `/`. Valid JSON has a slash only inside a string.
+fn with_other_slashes(body: &[u8]) -> [Vec<u8>; 2] {
+    let (mut escaped, mut plain) = (Vec::new(), Vec::new());
+    let mut after_backslash = false;
+    for &b in body {
+        if b == b'/' {
+            if after_backslash {
+                plain.pop();
+            } else {
+                escaped.push(b'\\');
+            }
+        }
+        escaped.push(b);
+        plain.push(b);
+        after_backslash = b == b'\\' && !after_backslash;
+    }
+    [escaped, plain]
+}
+
+fn candidates(signed: &Signed<'_>, ts: &str, base_url: Option<&str>) -> Vec<(Mistake, String)> {
     let (request, token) = match *signed {
         Signed::Token { client_id: id } => {
             return vec![
@@ -66,7 +164,7 @@ fn candidates(signed: &Signed<'_>, ts: &str) -> Vec<(Mistake, String)> {
         } => (request, Some(access_token)),
         Signed::Asymmetric { request } => (request, None),
     };
-    let Ok(hash) = body_hash(request.body) else {
+    let (Ok(hash), Ok(small)) = (body_hash(request.body), minify(request.body)) else {
         return Vec::new();
     };
     let Request { method, path, body } = request;
@@ -98,6 +196,24 @@ fn candidates(signed: &Signed<'_>, ts: &str) -> Vec<(Mistake, String)> {
             join(method, path, Some(&bearer), &hash),
         ));
         all.push((Mistake::TokenMissing, join(method, path, None, &hash)));
+    }
+    for body in with_other_slashes(&small) {
+        let string = join(method, path, token, &sha256_hex(&body));
+        all.push((Mistake::EscapedSlashes, string));
+    }
+    if let Some(base) = base_url.map(|base| base.trim_end_matches('/')) {
+        let prefix = match base.split_once("://") {
+            Some((_, rest)) => {
+                let url = format!("{base}{path}");
+                all.push((Mistake::FullUrl, join(method, &url, token, &hash)));
+                rest.find('/').map(|at| &rest[at..])
+            }
+            None => Some(base).filter(|base| base.starts_with('/')),
+        };
+        if let Some(prefix) = prefix {
+            let longer = format!("{prefix}{path}");
+            all.push((Mistake::PathPrefix, join(method, &longer, token, &hash)));
+        }
     }
     all
 }

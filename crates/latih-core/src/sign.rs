@@ -54,20 +54,10 @@ pub fn verify_rsa(
     string_to_sign: &str,
     signature: &str,
 ) -> Result<bool, KeyError> {
-    let key = PublicKey::from_public_key_pem(public_key_pem).map_err(|_| KeyError::Public)?;
-    if key.n().bit_width() < 2048 {
-        return Err(KeyError::TooShort);
-    }
-    let Some(signature) = STANDARD
+    let key = ParsedKey::rsa(public_key_pem)?;
+    Ok(STANDARD
         .decode(signature)
-        .ok()
-        .and_then(|bytes| Signature::try_from(bytes.as_slice()).ok())
-    else {
-        return Ok(false);
-    };
-    Ok(VerifyingKey::<Sha256>::new(key)
-        .verify(string_to_sign.as_bytes(), &signature)
-        .is_ok())
+        .is_ok_and(|bytes| key.matches(string_to_sign, &bytes)))
 }
 
 /// HMAC-SHA512, in base64.
@@ -83,13 +73,45 @@ pub fn verify_hmac(
     string_to_sign: &str,
     signature: &str,
 ) -> Result<bool, KeyError> {
-    let mac = mac(client_secret, string_to_sign)?;
+    let key = ParsedKey::hmac(client_secret)?;
     Ok(STANDARD
         .decode(signature)
-        .is_ok_and(|bytes| mac.verify_slice(&bytes).is_ok()))
+        .is_ok_and(|bytes| key.matches(string_to_sign, &bytes)))
 }
 
-fn mac(client_secret: &str, string_to_sign: &str) -> Result<Hmac<Sha512>, KeyError> {
+/// A key or secret that passed the safety checks.
+pub(crate) enum ParsedKey {
+    Rsa(VerifyingKey<Sha256>),
+    Hmac(String),
+}
+
+impl ParsedKey {
+    pub(crate) fn rsa(public_key_pem: &str) -> Result<Self, KeyError> {
+        let key = PublicKey::from_public_key_pem(public_key_pem).map_err(|_| KeyError::Public)?;
+        if key.n().bit_width() < 2048 {
+            return Err(KeyError::TooShort);
+        }
+        Ok(ParsedKey::Rsa(VerifyingKey::new(key)))
+    }
+
+    pub(crate) fn hmac(client_secret: &str) -> Result<Self, KeyError> {
+        check_secret(client_secret)?;
+        Ok(ParsedKey::Hmac(client_secret.to_owned()))
+    }
+
+    /// Whether the decoded `signature` is right for `string_to_sign`.
+    pub(crate) fn matches(&self, string_to_sign: &str, signature: &[u8]) -> bool {
+        match self {
+            ParsedKey::Rsa(key) => Signature::try_from(signature)
+                .is_ok_and(|s| key.verify(string_to_sign.as_bytes(), &s).is_ok()),
+            ParsedKey::Hmac(secret) => hmac_of(secret, string_to_sign)
+                .verify_slice(signature)
+                .is_ok(),
+        }
+    }
+}
+
+fn check_secret(client_secret: &str) -> Result<(), KeyError> {
     let secret = client_secret.trim();
     if secret.is_empty() {
         return Err(KeyError::BlankSecret);
@@ -97,8 +119,17 @@ fn mac(client_secret: &str, string_to_sign: &str) -> Result<Hmac<Sha512>, KeyErr
     if secret.starts_with("-----BEGIN") {
         return Err(KeyError::SecretIsPem);
     }
+    Ok(())
+}
+
+fn mac(client_secret: &str, string_to_sign: &str) -> Result<Hmac<Sha512>, KeyError> {
+    check_secret(client_secret)?;
+    Ok(hmac_of(client_secret, string_to_sign))
+}
+
+fn hmac_of(client_secret: &str, string_to_sign: &str) -> Hmac<Sha512> {
     let mut mac = Hmac::<Sha512>::new_from_slice(client_secret.as_bytes())
         .expect("HMAC takes a key of any length");
     mac.update(string_to_sign.as_bytes());
-    Ok(mac)
+    mac
 }

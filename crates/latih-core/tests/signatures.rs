@@ -179,10 +179,8 @@ fn explains_each_known_mistake() {
     ];
     for (signed, wrong, mistake) in cases {
         let signature = sign_hmac("secret", &wrong).unwrap();
-        let found = explain(&signed, TS, |s| {
-            verify_hmac("secret", s, &signature).unwrap()
-        });
-        assert_eq!(found, Some(mistake));
+        let found = explain(&signed, TS, &signature, Key::Secret("secret"), None);
+        assert_eq!(found, Ok(Explanation::Mistake(mistake)));
     }
 }
 
@@ -192,10 +190,8 @@ fn a_wrong_secret_is_not_blamed_on_the_string() {
         request: request("/v1.0/x"),
     };
     let signature = sign_hmac("other", &signed.string_to_sign(TS).unwrap()).unwrap();
-    let found = explain(&signed, TS, |s| {
-        verify_hmac("secret", s, &signature).unwrap()
-    });
-    assert_eq!(found, None);
+    let found = explain(&signed, TS, &signature, Key::Secret("secret"), None);
+    assert_eq!(found, Ok(Explanation::Unknown));
 }
 
 proptest! {

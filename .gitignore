@@ -1,5 +1,6 @@
 target/
 keys/
+!/spec/keys/
 .latih/
 latih.json
 .DS_Store

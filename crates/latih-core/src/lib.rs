@@ -7,10 +7,13 @@
 mod explain;
 mod minify;
 mod sign;
+mod time;
+mod verify;
 
-pub use explain::{explain, Mistake};
+pub use explain::{explain, Explanation, Key, Mistake};
 pub use minify::{minify, UnterminatedString};
 pub use sign::{sign_hmac, sign_rsa, verify_hmac, verify_rsa, KeyError};
+pub use verify::{Callback, KeySlot, TokenRequest, TokenVerifier, Verified, Verifier, VerifyError};
 
 use sha2::{Digest, Sha256};
 use std::fmt;
@@ -72,20 +75,27 @@ impl fmt::Debug for Request<'_> {
 impl Signed<'_> {
     /// The string to sign.
     pub fn string_to_sign(&self, timestamp: &str) -> Result<String, UnterminatedString> {
-        Ok(match self {
+        let hash = match self {
+            Signed::Token { .. } => String::new(),
+            Signed::Symmetric { request, .. } | Signed::Asymmetric { request } => {
+                body_hash(request.body)?
+            }
+        };
+        Ok(self.with_hash(&hash, timestamp))
+    }
+
+    /// The string to sign with a body hash the caller worked out.
+    fn with_hash(&self, hash: &str, timestamp: &str) -> String {
+        match self {
             Signed::Token { client_id } => format!("{client_id}|{timestamp}"),
             Signed::Symmetric {
                 request: r,
                 access_token,
-            } => {
-                let hash = body_hash(r.body)?;
-                format!("{}:{}:{access_token}:{hash}:{timestamp}", r.method, r.path)
-            }
+            } => format!("{}:{}:{access_token}:{hash}:{timestamp}", r.method, r.path),
             Signed::Asymmetric { request: r } => {
-                let hash = body_hash(r.body)?;
                 format!("{}:{}:{hash}:{timestamp}", r.method, r.path)
             }
-        })
+        }
     }
 }
 
