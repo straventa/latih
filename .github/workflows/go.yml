@@ -1,0 +1,52 @@
+name: go
+
+on:
+  push:
+    branches: [main, "ci/**"]
+    paths: &paths
+      - "go/**"
+      - "spec/**"
+      # `latih check` runs against the example.
+      - "crates/**"
+      - "Cargo.lock"
+      - ".github/workflows/go.yml"
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: go-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || '' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+  # The version set up below, and no download of another one.
+  GOTOOLCHAIN: local
+
+jobs:
+  test:
+    name: test (Go ${{ matrix.go }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # The two supported releases; the first is the one go.mod names.
+        go: ["1.26", "1.27"]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ matrix.go }}
+          check-latest: true
+          cache: false
+      - run: go/check.sh
