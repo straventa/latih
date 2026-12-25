@@ -109,7 +109,7 @@ export const home: Screen = (main, app) => {
         { className: "band" },
         h("h2", {}, t("installTitle")),
         h("p", {}, t("installNote")),
-        code(t("installTitle"), "install", `git clone ${REPOSITORY}\ncd latih\ncargo install --locked --path crates/latih`),
+        code(t("installTitle"), "install", `git clone ${REPOSITORY}\ncd latih\nscripts/build-web.sh\ncargo install --locked --path crates/latih`),
         h("p", {}, h("a", { href: REPOSITORY, attrs: { "data-k": "source" } }, t("sourceCode"))),
         h("p", {}, t("installThen")),
         code(t("installTitle"), "first", "latih init\nlatih up"),

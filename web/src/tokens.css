@@ -1,33 +1,33 @@
 /* Straventa tokens, copied from the design system. The only place with raw colours.
-   Brand colours as of 2026-11-09: signal, accent, paper, navy and the dark surfaces. */
+   Colours, shadows and motion match the brand tokens of 2026-12-25. */
 :root {
   /* core surfaces */
   --paper: #FBFCFD;
-  --paper-2: #ECEEF2;
-  --surface: #FAFBFC;
-  --surface-2: #F1F3F6;
+  --paper-2: #EDEDF3;
+  --surface: #F8F9FC;
+  --surface-2: #E8EBF2;
   --card: #FFFFFF;
 
   /* ink / text */
-  --ink: #15181E;
-  --ink-2: #3B404A;
-  --ink-3: #646973; /* muted / hint — 5.05:1 on --paper */
+  --ink: #272735;
+  --ink-2: #535461;
+  --ink-3: #5A5B69; /* muted / hint — 6.5:1 on --paper */
 
   /* lines */
-  --hair: #E2E5EA;
-  --hair-2: #EDEFF3;
+  --hair: #C3C3CC;
+  --hair-2: #E6E7ED;
 
   /* navy (dark brand surfaces) */
   --navy: #1B1D26;
-  --navy-2: #0F1D38;
-  --on-navy: #ECEAE1;
-  --on-navy-mute: #93A4C0;
+  --navy-2: #131319;
+  --on-navy: #F3F3F9;
+  --on-navy-mute: #C9CEE4;
 
   /* signal accent */
   --signal: #0D238B;
-  --signal-700: #091A68;
-  --signal-100: #E6E7FB; /* tint */
-  --focus-ring: var(--signal);
+  --signal-700: #081A6B;
+  --signal-100: #E8EBF8; /* tint */
+  --focus-ring: #0D238B;
 
   /* warm + semantic */
   --clay: #B85A2E; /* illustration only — walled off from --warning's amber */
@@ -44,32 +44,32 @@
   --danger-ink: #A23C33;
 
   /* alert + toast chrome */
-  --alert-info-bg: #E6E7FB;
-  --alert-info-border: #CDD1F5;
-  --alert-info-ink: #2C3AAB;
+  --alert-info-bg: #E8EBF8;
+  --alert-info-border: #C5CDEE;
+  --alert-info-ink: #081A6B;
   --alert-warn-border: #E6D6B0;
   --toast-ok: #6FD3A6;
 
   /* solid accent button — tracks --signal in light; --on-accent is the label */
   --accent: #0D238B;
-  --accent-hover: #091A68;
+  --accent-hover: #081A6B;
   --on-accent: #FFFFFF;
 
   /* cool neutral ramp */
-  --n50: #F4F5F7;
-  --n100: #E8EAEE;
-  --n200: #CFD3DA;
-  --n300: #A2A8B3;
-  --n400: #717784;
-  --n500: #4A4F59;
+  --n50: #F2F4F8;
+  --n100: #E8EBF2;
+  --n200: #CDD1DD;
+  --n300: #A2A7BA;
+  --n400: #727791;
+  --n500: #4A4F68;
 
   /* misc chrome */
-  --nav-bg: rgba(244,245,247,.82);
+  --nav-bg: rgba(251,252,253,.82);
   --scrim: rgba(10,15,25,.42);
   --ink-hover: #000000;
 
   /* data-viz ramp — tuned so a series never reads as a status */
-  --chart-1: #3B4FE0;
+  --chart-1: #0D238B;
   --chart-2: #2F9E6E;
   --chart-3: #C2693B;
   --chart-4: #7C5CCB;
@@ -78,11 +78,11 @@
   --layer-ledger: var(--chart-6);
 
   /* sequential ramp (ordered magnitude — heatmaps, gradients) */
-  --chart-seq-1: #EAEDFB;
-  --chart-seq-2: #B7C0F2;
-  --chart-seq-3: #8492E8;
-  --chart-seq-4: #5160D6;
-  --chart-seq-5: #2E3BA0;
+  --chart-seq-1: #E8EBF8;
+  --chart-seq-2: #B6C0EC;
+  --chart-seq-3: #7C8CD8;
+  --chart-seq-4: #3E52B2;
+  --chart-seq-5: #0D238B;
 
   /* diverging ramp (signed deltas around a midpoint) */
   --chart-div-1: #B23A3A;
@@ -101,7 +101,7 @@
   --code-comment: #6E7E9E;
   --code-req: #C9D4EC;
   --code-resp: #9FD9BC;
-  --signal-on-navy: #8C97FF;
+  --signal-on-navy: #8FA4F5;
   --diagram-edge: #34507A; /* infra-diagram edge/ingress tile — theme-stable */
   --hair-on-navy: rgba(255,255,255,.18); /* control/pill outline on always-navy code ground — on-navy sibling of --hair; theme-invariant */
   --hair-on-navy-mute: rgba(255,255,255,.08); /* subtle divider on always-navy code ground — fainter on-navy sibling; theme-invariant */
@@ -110,30 +110,31 @@
 [data-theme="dark"] {
   /* core surfaces */
   --paper: #131319;
-  --paper-2: #0B111B;
-  --surface: #161E2C;
+  --paper-2: #0C0C11;
+  --surface: #1B1D26;
   --surface-2: #262533;
   --card: #1B1D26;
 
   /* ink / text */
-  --ink: #ECEAE1;
-  --ink-2: #B7BCC7;
-  --ink-3: #939BAA; /* muted / hint */
+  --ink: #F1EEE8;
+  --ink-2: #DBD7D1;
+  --ink-3: #BDB9B3; /* muted / hint */
 
   /* lines */
-  --hair: #2A3343;
-  --hair-2: #212A39;
+  --hair: #353546;
+  --hair-2: #262634;
 
   /* navy */
-  --navy: #13233F;
-  --navy-2: #0A1428;
-  --on-navy: #ECEAE1;
-  --on-navy-mute: #8696B2;
+  --navy: #1B1D26;
+  --navy-2: #131319;
+  --on-navy: #F3F3F9;
+  --on-navy-mute: #C9CEE4;
 
   /* signal accent */
-  --signal: #8C97FF;
-  --signal-700: #A8B0FF; /* in dark this is LIGHTER — '700' is the role (hover/pressed) */
-  --signal-100: #222A52;
+  --signal: #8FA4F5;
+  --signal-700: #B3C1F9; /* in dark this is LIGHTER — '700' is the role (hover/pressed) */
+  --signal-100: #1B2250;
+  --focus-ring: #8FA4F5;
 
   /* warm + semantic */
   --clay: #D9824F;
@@ -150,32 +151,32 @@
   --danger-ink: #F0978C;
 
   /* alert + toast chrome */
-  --alert-info-bg: #1B2348;
-  --alert-info-border: #33407A;
-  --alert-info-ink: #AEB6FF;
+  --alert-info-bg: #1B2250;
+  --alert-info-border: #2F3C7E;
+  --alert-info-ink: #B3C1F9;
   --alert-warn-border: #5A4A1F;
   --toast-ok: #6FD3A6;
 
-  /* solid accent button — needs its own saturated blue in dark */
-  --accent: #4A5BE6;
-  --accent-hover: #5463E8;
+  /* solid accent button — the same deep blue in both themes */
+  --accent: #0D238B;
+  --accent-hover: #1A35B0;
   --on-accent: #FFFFFF;
 
   /* cool neutral ramp */
-  --n50: #1C2535;
-  --n100: #222C3E;
-  --n200: #324056;
-  --n300: #5B6577;
-  --n400: #8C95A6;
-  --n500: #B7BCC7;
+  --n50: #1B1F3C;
+  --n100: #23284A;
+  --n200: #343A60;
+  --n300: #5B6285;
+  --n400: #8C91B0;
+  --n500: #BDBFD3;
 
   /* misc chrome */
-  --nav-bg: rgba(15,22,34,.82);
+  --nav-bg: rgba(19,19,25,.82);
   --scrim: rgba(10,15,25,.42);
   --ink-hover: #FFFFFF;
 
   /* data-viz ramp */
-  --chart-1: #8C97FF;
+  --chart-1: #8FA4F5;
   --chart-2: #5BCB93;
   --chart-3: #D98C5C;
   --chart-4: #A99BF0;
@@ -184,11 +185,11 @@
   --layer-ledger: var(--chart-6);
 
   /* sequential ramp (ordered magnitude — heatmaps, gradients) */
-  --chart-seq-1: #202848;
-  --chart-seq-2: #36438F;
-  --chart-seq-3: #5463CE;
-  --chart-seq-4: #8693F0;
-  --chart-seq-5: #BBC3FF;
+  --chart-seq-1: #1B2250;
+  --chart-seq-2: #2D3A85;
+  --chart-seq-3: #4A5CC0;
+  --chart-seq-4: #7A8EE6;
+  --chart-seq-5: #B3C1F9;
 
   /* diverging ramp (signed deltas around a midpoint) */
   --chart-div-1: #E0857A;
@@ -207,7 +208,7 @@
   --code-comment: #6E7E9E;
   --code-req: #C9D4EC;
   --code-resp: #9FD9BC;
-  --signal-on-navy: #8C97FF;
+  --signal-on-navy: #8FA4F5;
   --diagram-edge: #34507A; /* infra-diagram edge/ingress tile — theme-stable */
   --hair-on-navy: rgba(255,255,255,.18); /* control/pill outline on always-navy code ground — on-navy sibling of --hair; theme-invariant */
   --hair-on-navy-mute: rgba(255,255,255,.08); /* subtle divider on always-navy code ground — fainter on-navy sibling; theme-invariant */

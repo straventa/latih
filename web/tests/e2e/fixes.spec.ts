@@ -49,7 +49,7 @@ test("install lines work when followed", async ({ page }) => {
   await page.goto(SITE);
   const lines = page.getByRole("group", { name: "Install and first command" });
   await expect(lines.first()).toContainText("git clone https://github.com/straventa/latih");
-  await expect(lines.first()).toContainText("cargo install --locked --path crates/latih");
+  await expect(lines.first()).toContainText("scripts/build-web.sh\ncargo install --locked --path crates/latih");
   await expect(lines.last()).toHaveText("latih init\nlatih up");
   await expect(page.getByRole("link", { name: "Source code" })).toHaveAttribute("href", "https://github.com/straventa/latih");
 });
