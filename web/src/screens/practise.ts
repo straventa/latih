@@ -4,7 +4,7 @@ import { moment, rupiah, snapAmount } from "../format.ts";
 import { currentLanguage, said, t, type Key } from "../i18n.ts";
 import { live, type Live } from "../live.ts";
 import { faultKey, timeline } from "../log.ts";
-import { facts, phone, statusPill, type PhoneState } from "../phone.ts";
+import { facts, PAYS, phone, statusPill, type PhoneState } from "../phone.ts";
 import type { Command, Payment, Product, View } from "../types.ts";
 import { alertBox, button, field, h, icon, redraw, segmented, select, type Child } from "../ui.ts";
 
@@ -62,7 +62,8 @@ export const practise: Screen = (main, app) => {
     if (amountError) return draw();
     if (!demo) {
       chosen.reference = "";
-      return state.run({ type: "sample", product: chosen.product });
+      await state.run({ type: "sample", product: chosen.product });
+      return;
     }
     try {
       chosen.reference = (await demo.create(chosen.product, chosen.amount)) ?? "";
@@ -242,7 +243,7 @@ export const practise: Screen = (main, app) => {
       return [emptyState(), h("div", { className: "columns" }, h("div", {}, inquiry, controls(view)), h("div", {}, log))];
     }
     const payPage = current.product === "debit" ? `${app.root}pay/${encodeURIComponent(current.reference_no)}` : undefined;
-    const waiting = current.actions.some((a) => a.action === "pay");
+    const waiting = current.actions.some((a) => PAYS.includes(String(a.action)));
     return [
       createForm(!waiting),
       h(

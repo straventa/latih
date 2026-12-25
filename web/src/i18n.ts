@@ -48,6 +48,9 @@ const en = {
   controls: "Test controls",
   payment: "Payment",
   pay: "Pay",
+  approve: "Approve",
+  reject: "Decline",
+  backToShop: "Back to the shop",
   fail: "Fail",
   expire: "Expire",
   refund: "Refund all",
@@ -240,6 +243,9 @@ const id: Text = {
   controls: "Kontrol pengujian",
   payment: "Pembayaran",
   pay: "Bayar",
+  approve: "Setujui",
+  reject: "Tolak",
+  backToShop: "Kembali ke toko",
   fail: "Gagalkan",
   expire: "Kedaluwarsakan",
   refund: "Refund semua",
@@ -414,18 +420,21 @@ export const messages: Record<string, string> = {
   "the sample payment was refused": "pembayaran contoh ditolak",
 };
 
-let language: Language =
-  (localStorage.getItem("language") ?? navigator.language).startsWith("id") ? "id" : "en";
+let language: Language | undefined;
 
-export const currentLanguage = (): Language => language;
+export function currentLanguage(): Language {
+  language ??= (localStorage.getItem("language") ?? navigator.language).startsWith("id") ? "id" : "en";
+  return language;
+}
 
 export function setLanguage(next: Language): void {
   language = next;
   localStorage.setItem("language", next);
 }
 
-export const t = (key: Key): string => dictionaries[language][key];
-
 /** An English message of the simulator, in the chosen language where known. */
 export const said = (message: string): string =>
-  language === "id" ? messages[message] ?? message : message;
+  currentLanguage() === "id" ? messages[message] ?? message : message;
+
+export const t = (key: Key): string => dictionaries[currentLanguage()][key];
+

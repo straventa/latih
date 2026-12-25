@@ -1,6 +1,6 @@
 import type { App } from "./app.ts";
 import type { Transport } from "./transport.ts";
-import type { Command, View } from "./types.ts";
+import type { Command, Outcome, View } from "./types.ts";
 
 /** The view of the simulator, fetched again while a screen is open. */
 export type Live = {
@@ -9,7 +9,7 @@ export type Live = {
   loadError: string | null;
   commandError: string | null;
   transport: Transport | null;
-  run(command: Command): Promise<void>;
+  run(command: Command): Promise<Outcome | null>;
   refresh(): Promise<void>;
   stop(): void;
 };
@@ -26,13 +26,15 @@ export function live(app: App, changed: () => void, tick: (view: View) => void =
     transport: null,
     async run(command) {
       state.commandError = null;
+      let outcome: Outcome | null = null;
       try {
-        await state.transport!.command(command);
+        outcome = await state.transport!.command(command);
       } catch (error) {
         state.commandError = (error as Error).message;
       }
       last = "";
       await state.refresh();
+      return outcome;
     },
     async refresh() {
       clearTimeout(timer);

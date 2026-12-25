@@ -22,7 +22,10 @@ export function statusPill(status: string): HTMLElement {
   return pill(tone, t(key));
 }
 
-const ACTIONS: Record<string, Key> = { pay: "pay", fail: "fail", expire: "expire", refund: "refund", notify: "notify" };
+const ACTIONS: Record<string, Key> = { pay: "pay", approve: "approve", reject: "reject", fail: "fail", expire: "expire", refund: "refund", notify: "notify" };
+
+/** The actions that settle a payment: the one accent button of a screen. */
+export const PAYS = ["pay", "approve"];
 
 export type Press = (command: Command) => void;
 
@@ -42,7 +45,7 @@ function actions(payment: Payment, press: Press, state: PhoneState, only?: strin
         const amount = action === "pay" ? snapAmount(state.typed) : null;
         press(amount ? { ...command, amount } : command);
       };
-      return button(`act-${action}`, t(key), send, action === "pay" ? "accent" : "ghost");
+      return button(`act-${action}`, t(key), send, PAYS.includes(action) ? "accent" : "ghost");
     }),
   );
 }
