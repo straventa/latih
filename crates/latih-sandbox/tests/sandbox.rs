@@ -792,6 +792,38 @@ fn a_full_hosted_state_fits_in_two_megabytes() {
             call(&mut app, "/v1.0/qr/qr-mpm-refund", body);
         }
     }
+    // E-wallet payments with both addresses as long as allowed.
+    for number in 0..limits.max_payments {
+        let partner = format!("d{number:04}{}", awkward(59));
+        // A quote takes two bytes in JSON; only the return address may hold more.
+        let order = json!({
+            "partnerReferenceNo": partner,
+            "amount": money("10000.00"),
+            "externalStoreId": awkward(64),
+            "urlParams": [
+                { "url": awkward(512), "type": "PAY_RETURN", "isDeeplink": "N" },
+                {
+                    "url": format!("http://127.0.0.1/{}", "\"".repeat(495)),
+                    "type": "PAY_NOTIFY",
+                    "isDeeplink": "N",
+                },
+            ],
+        });
+        let reply = call(&mut app, "/v1.0/debit/payment-host-to-host", order);
+        let reference = reply["referenceNo"].as_str().unwrap();
+        app.json_command(
+            json!({ "type": "debit", "action": "approve", "reference_no": reference }),
+        )
+        .unwrap();
+        for refund in 0..limits.max_refunds {
+            let body = json!({
+                "originalPartnerReferenceNo": partner,
+                "partnerRefundNo": format!("d{number:04}{refund:04}{}", awkward(55)),
+                "refundAmount": money("1.00"),
+            });
+            call(&mut app, "/v1.0/debit/refund", body);
+        }
+    }
     // Virtual accounts paid many times, with bills as large as are kept.
     for number in 0..limits.max_payments {
         let order = json!({
@@ -807,7 +839,9 @@ fn a_full_hosted_state_fits_in_two_megabytes() {
         });
         let reply = call(&mut app, "/v1.0/transfer-va/create-va", order);
         assert_eq!(reply["responseCode"], "2002700");
-        let reference = app.view().payments.last().unwrap().reference_no.clone();
+        let payments = app.view().payments;
+        let account = payments.iter().rfind(|p| p.product == Product::Va).unwrap();
+        let reference = account.reference_no.clone();
         for _ in 0..limits.max_refunds {
             app.now += 1_000;
             app.json_command(json!({ "type": "va", "action": "pay", "reference_no": reference }))
@@ -824,12 +858,12 @@ fn a_full_hosted_state_fits_in_two_megabytes() {
     app.now += 60_000;
     app.due();
     let view = app.view();
-    assert_eq!(view.payments.len(), 2 * limits.max_payments);
+    assert_eq!(view.payments.len(), 3 * limits.max_payments);
     assert_eq!(view.requests.len(), limits.max_log);
     assert_eq!(view.callbacks.len(), limits.max_log);
     assert_eq!(view.waiting_callbacks, limits.max_queue);
     // The list of `X-EXTERNAL-ID` values is the one not full: add its worst.
-    let missing = limits.max_external_ids - limits.max_payments * (limits.max_refunds + 2);
+    let missing = limits.max_external_ids - limits.max_payments * (2 * limits.max_refunds + 3);
     let size = serde_json::to_string(&app.sandbox).unwrap().len() + missing * 160;
     println!("hosted state: {size}");
     assert!(size < 2_000_000, "{size}");
