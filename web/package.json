@@ -1,0 +1,27 @@
+{
+  "name": "latih-web",
+  "private": true,
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "wasm": "sh ../scripts/build-wasm.sh",
+    "build": "tsc --noEmit && vite build --mode site && vite build --mode up && vite build --mode hosted && node scripts/pay-page.mjs",
+    "test": "node --test --test-timeout=60000 tests/unit/*.test.ts",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "qrcode-generator": "2.0.4"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@fontsource-variable/hanken-grotesk": "5.3.1",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@fontsource-variable/newsreader": "5.3.1",
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.19.5",
+    "lucide-static": "1.22.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.6"
+  }
+}

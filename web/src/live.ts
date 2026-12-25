@@ -1,0 +1,65 @@
+import type { App } from "./app.ts";
+import type { Transport } from "./transport.ts";
+import type { Command, View } from "./types.ts";
+
+/** The view of the simulator, fetched again while a screen is open. */
+export type Live = {
+  view: View | null;
+  /** Why the latest fetch or command failed. */
+  loadError: string | null;
+  commandError: string | null;
+  transport: Transport | null;
+  run(command: Command): Promise<void>;
+  refresh(): Promise<void>;
+  stop(): void;
+};
+
+/** `changed` is called when what is shown differs, `tick` on every fetch. */
+export function live(app: App, changed: () => void, tick: (view: View) => void = () => {}): Live {
+  let last = "";
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopped = false;
+  const state: Live = {
+    view: null,
+    loadError: null,
+    commandError: null,
+    transport: null,
+    async run(command) {
+      state.commandError = null;
+      try {
+        await state.transport!.command(command);
+      } catch (error) {
+        state.commandError = (error as Error).message;
+      }
+      last = "";
+      await state.refresh();
+    },
+    async refresh() {
+      clearTimeout(timer);
+      try {
+        state.transport ??= await app.transport();
+        const view = await state.transport.view();
+        if (stopped) return;
+        state.view = view;
+        state.loadError = null;
+        tick(view);
+      } catch (error) {
+        state.loadError = (error as Error).message;
+      }
+      if (stopped) return;
+      const shown = JSON.stringify([state.loadError, state.view && { ...state.view, now: "" }]);
+      if (shown !== last) {
+        last = shown;
+        changed();
+      }
+      clearTimeout(timer);
+      timer = setTimeout(() => void state.refresh(), 1000);
+    },
+    stop() {
+      stopped = true;
+      clearTimeout(timer);
+    },
+  };
+  void state.refresh();
+  return state;
+}
