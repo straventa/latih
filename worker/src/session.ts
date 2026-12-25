@@ -1,0 +1,310 @@
+// One session: a simulator, its keys and its alarm.
+//
+// Storage is read and written without `await`, and the simulator is one object
+// in memory that is never copied. Requests that run while a callback is waiting
+// therefore change the same state, and no change is lost.
+
+import { DurableObject } from "cloudflare:workers";
+import { randomHex } from "./bytes";
+import type { Env } from "./env";
+import { rsaKeyPair } from "./keys";
+import { checkTarget, send, showsCode, type Delivery, type Result } from "./target";
+import { DemoApp, hostedLimits, initSync, Sandbox } from "./wasm/latih_wasm.js";
+// Wrangler imports this as a compiled module, not as the exports its types list.
+import wasm from "./wasm/latih_wasm_bg.wasm";
+
+initSync({ module: wasm as unknown as WebAssembly.Module });
+
+const LIFE_MS = 24 * 60 * 60 * 1000;
+/** How long one ownership check counts. */
+const PROOF_MS = 60 * 60 * 1000;
+/** How long a failed check is not repeated, so that a host is not asked over and over. */
+const RECHECK_MS = 60 * 1000;
+const REQUESTS_PER_MINUTE = 300;
+
+interface Stored {
+  /** The host of the sandbox itself. */
+  host: string;
+  baseUrl: string;
+  expiresAt: number;
+  clientId: string;
+  clientSecret: string;
+  appPrivateKey: string;
+  providerPublicKey: string;
+  /** What the target must show to prove that it is the developer's. */
+  code: string;
+  target: string | null;
+  proof: { host: string; owned: boolean; at: number } | null;
+}
+
+interface Live {
+  stored: Stored;
+  sandbox: Sandbox;
+  demo: DemoApp | null;
+}
+
+export interface Call {
+  method: string;
+  /** Without the `/s/<id>` prefix, with the query. */
+  path: string;
+  headers: [string, string][];
+  body: Uint8Array;
+}
+
+export interface Reply {
+  status: number;
+  /** Pairs of name and value. */
+  headers: string[][];
+  body: string;
+  /** How long to wait before the reply is sent. */
+  delayMs: number;
+}
+
+function json(status: number, body: string): Reply {
+  return { status, headers: [["Content-Type", "application/json"]], body, delayMs: 0 };
+}
+
+export const errorReply = (status: number, error: string) => json(status, JSON.stringify({ error }));
+
+export class Session extends DurableObject<Env> {
+  private live: Live | null = null;
+  private minute = 0;
+  private requests = 0;
+
+  async create(id: string, origin: string) {
+    const [app, provider, other] = await Promise.all([rsaKeyPair(), rsaKeyPair(), rsaKeyPair()]);
+    const stored: Stored = {
+      host: new URL(origin).hostname,
+      baseUrl: `${origin}/s/${id}`,
+      expiresAt: Date.now() + LIFE_MS,
+      clientId: `latih-${randomHex(8)}`,
+      clientSecret: randomHex(32),
+      appPrivateKey: app.privateKey,
+      providerPublicKey: provider.publicKey,
+      code: randomHex(16),
+      target: null,
+      proof: null,
+    };
+    const sandbox = new Sandbox(
+      JSON.stringify({
+        client_id: stored.clientId,
+        client_secret: stored.clientSecret,
+        app_public_key: app.publicKey,
+        provider_private_key: provider.privateKey,
+        other_private_key: other.privateKey,
+        seed: Array.from(crypto.getRandomValues(new Uint8Array(32))),
+        public_url: stored.baseUrl,
+        allowed_callback_hosts: [],
+        limits: JSON.parse(hostedLimits()),
+      }),
+    );
+    this.live = { stored, sandbox, demo: null };
+    this.save(this.live);
+    await this.schedule(this.live);
+    return {
+      id,
+      base_url: stored.baseUrl,
+      page_url: `${stored.baseUrl}/`,
+      expires_at: new Date(stored.expiresAt).toISOString(),
+      challenge_code: stored.code,
+    };
+  }
+
+  /** `null` if there is no such session, `"page"` if a static file answers. */
+  async handle(call: Call): Promise<Reply | "page" | null> {
+    const live = await this.open();
+    if (!live) return null;
+    if (!this.count()) return errorReply(429, "too many requests in one minute");
+    const path = call.path.split("?")[0];
+    if (path.startsWith("/v1.0/")) return this.snap(live, call);
+    if (path === "/_latih" || path.startsWith("/_latih/")) return this.control(live, call, path);
+    return call.method === "GET" || call.method === "HEAD" ? "page" : errorReply(404, "not found");
+  }
+
+  async alarm(): Promise<void> {
+    const live = await this.open();
+    if (!live) return;
+    const due = JSON.parse(live.sandbox.takeDue(Date.now())) as Delivery[];
+    this.save(live);
+    const checks = new Map<string, Promise<boolean>>();
+    await Promise.all(
+      due.map(async (delivery) => {
+        const result = await this.deliver(live, delivery, checks);
+        // The session may have ended while the app was answering.
+        if (this.live !== live) return;
+        if ("failed" in result) live.sandbox.failed(delivery.id, result.failed, Date.now());
+        else live.sandbox.delivered(delivery.id, result.status, result.body, Date.now());
+        this.save(live);
+      }),
+    );
+    if (this.live === live) await this.schedule(live);
+  }
+
+  /** The session, unless there is none or it has ended. */
+  private async open(): Promise<Live | null> {
+    if (!this.live) {
+      const stored = this.ctx.storage.kv.get<Stored>("session");
+      const saved = this.ctx.storage.kv.get<string>("sandbox");
+      if (!stored || !saved) return null;
+      this.live = { stored, sandbox: Sandbox.load(saved), demo: null };
+    }
+    if (Date.now() < this.live.stored.expiresAt) return this.live;
+    this.live = null;
+    await this.ctx.storage.deleteAll();
+    return null;
+  }
+
+  private save(live: Live): void {
+    this.ctx.storage.kv.put("session", live.stored);
+    this.ctx.storage.kv.put("sandbox", live.sandbox.save());
+  }
+
+  /** Wakes up for the next callback, or to delete the session. */
+  private async schedule(live: Live): Promise<void> {
+    const next = live.sandbox.nextDue() ?? live.stored.expiresAt;
+    await this.ctx.storage.setAlarm(Math.min(next, live.stored.expiresAt));
+  }
+
+  private count(): boolean {
+    const minute = Math.floor(Date.now() / 60_000);
+    if (minute !== this.minute) {
+      this.minute = minute;
+      this.requests = 0;
+    }
+    this.requests += 1;
+    return this.requests <= REQUESTS_PER_MINUTE;
+  }
+
+  private async snap(live: Live, call: Call): Promise<Reply> {
+    const headers = JSON.stringify(call.headers);
+    const answer = JSON.parse(live.sandbox.handle(call.method, call.path, headers, call.body, Date.now())) as {
+      status: number;
+      headers: [string, string][];
+      body: string;
+      delay_ms: number;
+    };
+    this.save(live);
+    await this.schedule(live);
+    return { status: answer.status, headers: answer.headers, body: answer.body, delayMs: answer.delay_ms };
+  }
+
+  private async control(live: Live, call: Call, path: string): Promise<Reply> {
+    const header = (name: string) => call.headers.find(([n]) => n === name)?.[1];
+    const origin = header("origin");
+    if (origin !== undefined && origin !== new URL(live.stored.baseUrl).origin) {
+      return errorReply(403, "requests from another website are refused");
+    }
+    const route = `${call.method} ${path}`;
+    if (route === "GET /_latih/view") return json(200, live.sandbox.view(Date.now()));
+    if (route === "GET /_latih/keys") return this.keys(live);
+    const actions = {
+      "POST /_latih/command": (body: string) => this.command(live, body),
+      "POST /_latih/demo": (body: string) => this.demo(live, body),
+      "POST /_latih/target": (body: string) => this.target(live, body),
+    };
+    if (!Object.hasOwn(actions, route)) return errorReply(404, "not found");
+    if (!/^application\/json\s*(;|$)/i.test(header("content-type") ?? "")) {
+      return errorReply(415, "Content-Type must be application/json");
+    }
+    let reply: Reply;
+    try {
+      reply = actions[route as keyof typeof actions](new TextDecoder().decode(call.body));
+    } catch (error) {
+      // The simulator's messages never quote the input.
+      return errorReply(400, error instanceof Error ? error.message : "the request was refused");
+    }
+    this.save(live);
+    await this.schedule(live);
+    return reply;
+  }
+
+  private keys({ stored }: Live): Reply {
+    return json(
+      200,
+      JSON.stringify({
+        base_url: stored.baseUrl,
+        client_id: stored.clientId,
+        client_secret: stored.clientSecret,
+        private_key: stored.appPrivateKey,
+        provider_public_key: stored.providerPublicKey,
+        callback_url: stored.target,
+        challenge_code: stored.code,
+      }),
+    );
+  }
+
+  private command(live: Live, body: string): Reply {
+    return json(200, live.sandbox.command(body, Date.now()));
+  }
+
+  private demo(live: Live, body: string): Reply {
+    const { stored } = live;
+    live.demo ??= new DemoApp(
+      JSON.stringify({
+        client_id: stored.clientId,
+        client_secret: stored.clientSecret,
+        private_key: stored.appPrivateKey,
+        provider_public_key: stored.providerPublicKey,
+        callback_signing: "rsa",
+      }),
+    );
+    return json(200, live.demo.perform(live.sandbox, body, Date.now()));
+  }
+
+  /** Sets or, with `null`, removes the callback address. */
+  private target(live: Live, body: string): Reply {
+    let address: unknown;
+    try {
+      address = (JSON.parse(body) as { url?: unknown } | null)?.url;
+    } catch {
+      return errorReply(400, "the body is not JSON");
+    }
+    let url: URL | null = null;
+    if (address !== null) {
+      if (typeof address !== "string") return errorReply(400, '"url" must be a text or null');
+      const checked = checkTarget(address, live.stored.host);
+      if (typeof checked === "string") return errorReply(400, checked);
+      if (address.includes("?")) return errorReply(400, "the callback address must have no query");
+      url = checked;
+    }
+    const target = url?.href ?? null;
+    live.sandbox.setConfig(
+      JSON.stringify({ callback_base_url: target, allowed_callback_hosts: url ? [url.hostname] : [] }),
+    );
+    // Only after the simulator accepted it.
+    live.stored.target = target;
+    return json(
+      200,
+      JSON.stringify({
+        url: live.stored.target,
+        challenge_url: url && `https://${url.hostname}/.well-known/latih-challenge`,
+        challenge_code: live.stored.code,
+      }),
+    );
+  }
+
+  /** Checks everything again for each send. */
+  private async deliver(live: Live, delivery: Delivery, checks: Map<string, Promise<boolean>>): Promise<Result> {
+    if (this.env.CALLBACKS_ENABLED !== "true") return { failed: "callbacks are switched off" };
+    const url = checkTarget(delivery.url, live.stored.host);
+    if (typeof url === "string") return { failed: url };
+    let check = checks.get(url.hostname);
+    if (!check) {
+      check = this.owns(live, url.hostname);
+      checks.set(url.hostname, check);
+    }
+    if (!(await check)) {
+      return { failed: "the host does not show the session's code at /.well-known/latih-challenge" };
+    }
+    return send(url, delivery);
+  }
+
+  private async owns(live: Live, host: string): Promise<boolean> {
+    const { proof, code } = live.stored;
+    const now = Date.now();
+    if (proof?.host === host && now - proof.at < (proof.owned ? PROOF_MS : RECHECK_MS)) return proof.owned;
+    const owned = await showsCode(host, code);
+    live.stored.proof = { host, owned, at: now };
+    return owned;
+  }
+}

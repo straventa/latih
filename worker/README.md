@@ -1,0 +1,76 @@
+# Latih hosted sandbox
+
+The simulator as a Cloudflare Worker. Each session is one Durable Object with its own keys and is deleted after 24 hours. It is for testing only: no money moves. The rules it follows are in [docs/design.md](../docs/design.md).
+
+## Use
+
+| Request | Does |
+|---|---|
+| `POST /api/sessions` | makes a session and returns `base_url` |
+| `<base_url>/v1.0/...` | the SNAP routes. The signed path does not include `/s/<id>` |
+| `GET <base_url>/_latih/keys` | the values your app needs |
+| `GET <base_url>/_latih/view` | payments, requests and callbacks |
+| `POST <base_url>/_latih/command` | one command, as JSON |
+| `POST <base_url>/_latih/demo` | one action of the demo app, as JSON |
+| `POST <base_url>/_latih/target` | `{"url":"https://your.app/path"}` sets the callback address, `null` removes it |
+
+The address of a session is its only protection. Keep it to yourself.
+
+To get callbacks, your app must answer `GET https://<its host>/.well-known/latih-challenge` with the session's `challenge_code` and nothing else. This is checked before the first callback and again each hour. After a failed check the host is not asked again for one minute.
+
+A callback address must be `https` on port 443 with a public DNS name. IP addresses, local names, `workers.dev` and the sandbox itself are refused, redirects are not followed, the app has 5 seconds to answer, and only the status and the first 2 KB of a JSON answer are kept. A Worker cannot look up a name before calling it; Cloudflare [blocks names that resolve to private addresses](https://developers.cloudflare.com/workers/runtime-apis/fetch/#outbound-fetch-ip-protections).
+
+## Limits
+
+| What | Limit |
+|---|---|
+| New sessions for each visitor address (IPv6: each /64) | 5 a minute. Cloudflare counts [approximately, in each location](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) |
+| Requests to one session | 300 a minute, of which 120 SNAP requests and 120 commands |
+| Callbacks of one session | 60 a minute |
+| Request body | 64 KB |
+| Stored entries | `Limits::hosted()` of the simulator |
+
+There is no limit for each day beyond these.
+
+## Run it on your computer
+
+Needs Node and the Rust toolchain.
+
+```sh
+npm ci
+npm run wasm      # builds src/wasm from the Rust crates
+npm run typecheck
+npm test
+npm run dev       # http://127.0.0.1:8787
+```
+
+## Deploy
+
+You need your own Cloudflare account.
+
+```sh
+npm ci
+npm run wasm
+npx wrangler login
+npx wrangler deploy
+```
+
+`namespace_id` in `wrangler.jsonc` must not be used by another rate limit of your account. Turn on [Always Use HTTPS](https://developers.cloudflare.com/ssl/edge-certificates/additional-options/always-use-https/) if you use your own domain, so that a session address is never sent in clear text.
+
+Logs are off in `wrangler.jsonc` because a logged address holds the session ID. The Worker itself writes no ID, key, body or visitor address to any log. `wrangler tail` and `wrangler dev` show request addresses on your screen; do not share that output.
+
+## Cost
+
+It runs on the Workers Free plan until a daily limit is reached; then requests fail until the next day and nothing is charged. The Workers Paid plan costs at least 5 US dollars a month and charges for use above what is included, so set a spending limit. Requests (static files too, as the Worker runs first), alarms, rows written and stored data are what count. Current prices: [Workers](https://developers.cloudflare.com/workers/platform/pricing/) and [Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/).
+
+## Switch callbacks off
+
+Set `"CALLBACKS_ENABLED": "false"` under `vars` in `wrangler.jsonc` and run `npx wrangler deploy`. Nothing is sent to any app after that, ownership checks too. Any value but `"true"` means off. The same variable can be changed in the Cloudflare dashboard, but the next deploy puts the file's value back.
+
+## Delete everything
+
+```sh
+npx wrangler delete
+```
+
+This [deletes the Worker and the resources that belong to it](https://developers.cloudflare.com/workers/wrangler/commands/workers/#delete), with the data of all sessions. A single session deletes itself after 24 hours.
