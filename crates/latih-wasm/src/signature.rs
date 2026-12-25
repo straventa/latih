@@ -68,7 +68,8 @@ pub fn string_to_sign(input_json: &str, body: &[u8]) -> Result<String, Error> {
 }
 
 /// Checks `{type, timestamp, ..., signature, key, base_url}` and returns
-/// `{valid, message}`.
+/// `{valid, message, signed}`. `signed` is the string the sender signed when the
+/// mistake is a known one, else `null`.
 #[wasm_bindgen]
 pub fn explain(input_json: &str, body: &[u8]) -> Result<String, Error> {
     let parts: Parts = parse("the input", input_json)?;
@@ -78,7 +79,7 @@ pub fn explain(input_json: &str, body: &[u8]) -> Result<String, Error> {
         Parts::Symmetric { .. } => Key::Secret(&check.key),
         _ => Key::RsaPublic(&check.key),
     };
-    let found = latih_core::explain(
+    let (found, signed) = latih_core::diagnose(
         &parts.signed(body),
         &input.timestamp,
         &check.signature,
@@ -89,5 +90,6 @@ pub fn explain(input_json: &str, body: &[u8]) -> Result<String, Error> {
     write(&json!({
         "valid": found == Explanation::Valid,
         "message": found.to_string(),
+        "signed": signed,
     }))
 }

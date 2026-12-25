@@ -1,0 +1,162 @@
+/** Small builders. Text from the app always goes in as text, never as HTML. */
+import alert from "lucide-static/icons/triangle-alert.svg?raw";
+import check from "lucide-static/icons/check.svg?raw";
+import copyIcon from "lucide-static/icons/copy.svg?raw";
+import inbox from "lucide-static/icons/inbox.svg?raw";
+import moon from "lucide-static/icons/moon.svg?raw";
+import down from "lucide-static/icons/arrow-down-left.svg?raw";
+import up from "lucide-static/icons/arrow-up-right.svg?raw";
+import { t } from "./i18n.ts";
+
+const ICONS = { alert, check, copy: copyIcon, inbox, moon, in: down, out: up };
+
+export type Child = Node | string | null | undefined | false;
+
+type Props<K extends keyof HTMLElementTagNameMap> = Partial<
+  Omit<HTMLElementTagNameMap[K], "children" | "style" | "list">
+> & { attrs?: Record<string, string> };
+
+export function h<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  props: Props<K> = {},
+  ...children: (Child | Child[])[]
+): HTMLElementTagNameMap[K] {
+  const element = document.createElement(tag);
+  const { attrs, ...rest } = props;
+  Object.assign(element, rest);
+  for (const [name, value] of Object.entries(attrs ?? {})) element.setAttribute(name, value);
+  for (const child of children.flat()) if (child || child === "") element.append(child);
+  return element;
+}
+
+export function icon(name: keyof typeof ICONS): SVGElement {
+  // The text is one of the icon files of the build, not data.
+  const svg = new DOMParser().parseFromString(ICONS[name], "image/svg+xml").documentElement;
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", "icon");
+  return document.importNode(svg, true) as Element as SVGElement;
+}
+
+/** `data-k` names a control, so that focus survives a redraw. */
+export function button(
+  key: string,
+  label: string,
+  onclick: () => void,
+  variant: "accent" | "ghost" = "ghost",
+  extra: Props<"button"> = {},
+): HTMLButtonElement {
+  const attrs = { "data-k": key, ...extra.attrs };
+  return h("button", { type: "button", className: `button ${variant}`, onclick, ...extra, attrs }, label);
+}
+
+export type Tone = "ok" | "warn" | "bad" | "neutral";
+
+export function pill(tone: Tone, label: string): HTMLElement {
+  return h("span", { className: `pill ${tone}` }, h("span", { className: "dot", attrs: { "aria-hidden": "true" } }), label);
+}
+
+export function alertBox(message: string, ...action: Child[]): HTMLElement {
+  return h("div", { className: "alert", attrs: { role: "alert" } }, icon("alert"), h("span", {}, message), ...action);
+}
+
+/** Says something to a screen reader and shows it for a moment. */
+export function toast(message: string): void {
+  const region = document.getElementById("toast")!;
+  region.textContent = message;
+  setTimeout(() => (region.textContent = ""), 4000);
+}
+
+export function copyButton(key: string, label: string, text: string): HTMLButtonElement {
+  const copy = () =>
+    navigator.clipboard.writeText(text).then(
+      () => toast(t("copied")),
+      () => toast(t("copyFailed")),
+    );
+  const made = button(key, label, () => void copy());
+  made.prepend(icon("copy"));
+  return made;
+}
+
+/** A labelled control with an optional hint and error. */
+export function field(
+  label: string,
+  control: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement,
+  hint?: string,
+  error?: string,
+): HTMLElement {
+  control.id ||= `f-${control.getAttribute("data-k")}`;
+  const notes: string[] = [];
+  const note = (suffix: string, className: string, text: string) => {
+    notes.push(`${control.id}-${suffix}`);
+    return h("p", { id: `${control.id}-${suffix}`, className }, text);
+  };
+  const below = [
+    hint ? note("hint", "hint", hint) : null,
+    error ? note("error", "error", error) : null,
+  ];
+  if (error) control.setAttribute("aria-invalid", "true");
+  if (notes.length) control.setAttribute("aria-describedby", notes.join(" "));
+  return h("div", { className: "field" }, h("label", { htmlFor: control.id }, label), control, ...below);
+}
+
+export function select(
+  key: string,
+  options: [value: string, label: string][],
+  value: string,
+  onchange: (value: string) => void,
+): HTMLSelectElement {
+  const made = h("select", { attrs: { "data-k": key } }, options.map(([v, label]) => h("option", { value: v }, label)));
+  made.value = value;
+  made.onchange = () => onchange(made.value);
+  return made;
+}
+
+/** One choice of a few: one tab stop, arrow keys move it. */
+export function segmented(
+  key: string,
+  label: string,
+  options: [value: string, label: string][],
+  value: string,
+  onchange: (value: string) => void,
+): HTMLElement {
+  return h(
+    "div",
+    { className: "segmented", attrs: { role: "radiogroup", "aria-label": label } },
+    options.map(([v, text], i) =>
+      h(
+        "button",
+        {
+          type: "button",
+          tabIndex: v === value ? 0 : -1,
+          attrs: { role: "radio", "aria-checked": String(v === value), "data-k": `${key}-${v}` },
+          onclick: () => onchange(v),
+          onkeydown: (event: KeyboardEvent) => {
+            const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+            if (!step) return;
+            event.preventDefault();
+            const next = options[(i + step + options.length) % options.length][0];
+            const group = (event.currentTarget as HTMLElement).parentElement!;
+            const root = group.parentElement!;
+            onchange(next);
+            // The group may have been drawn again by now.
+            root.ownerDocument.querySelector<HTMLElement>(`[data-k="${key}-${next}"]`)?.focus();
+          },
+        },
+        text,
+      ),
+    ),
+  );
+}
+
+/** Draws `parts` in `root` and keeps focus and open details where they were. */
+export function redraw(root: HTMLElement, ...parts: Child[]): void {
+  const focused = root.contains(document.activeElement)
+    ? document.activeElement!.getAttribute("data-k")
+    : null;
+  const open = new Set([...root.querySelectorAll("details[open]")].map((d) => d.getAttribute("data-d")));
+  root.replaceChildren(...parts.filter((p): p is Node | string => !!p));
+  for (const details of root.querySelectorAll("details")) {
+    if (open.has(details.getAttribute("data-d"))) details.open = true;
+  }
+  if (focused) root.querySelector<HTMLElement>(`[data-k="${focused}"]`)?.focus({ preventScroll: true });
+}

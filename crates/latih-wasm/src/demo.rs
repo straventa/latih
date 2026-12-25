@@ -43,6 +43,13 @@ impl DemoApp {
         Ok(())
     }
 
+    /// Turns the app's bug on or off: it skips the signature check and credits
+    /// every notice.
+    #[wasm_bindgen(js_name = setBuggy)]
+    pub fn set_buggy(&mut self, buggy: bool) {
+        self.0.set_buggy(buggy);
+    }
+
     /// Does a `DemoAction` against `sandbox`. Returns `{status, body}`.
     pub fn perform(
         &mut self,

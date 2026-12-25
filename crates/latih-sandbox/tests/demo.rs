@@ -235,3 +235,30 @@ fn pay_dropped(app: &mut DemoApp, sandbox: &mut Sandbox) {
     let reference = create(app, sandbox, NOW);
     pay(sandbox, &reference, Some(Fault::Dropped), NOW);
 }
+
+#[test]
+fn a_buggy_app_credits_forgeries_and_repeats() {
+    for (fault, credits) in [(Fault::BadSignature, 1), (Fault::DuplicateSameId, 2)] {
+        let (mut app, mut sandbox) = (demo(Signing::Rsa), sandbox(Signing::Rsa));
+        app.set_buggy(true);
+        let reference = create(&mut app, &mut sandbox, NOW);
+        pay(&mut sandbox, &reference, Some(fault), NOW);
+        deliver(&mut app, &mut sandbox, NOW);
+        assert_eq!(app.orders()[0].credits, credits, "{fault:?}");
+    }
+}
+
+#[test]
+fn a_sample_payment_needs_no_app() {
+    let mut sandbox = sandbox(Signing::Rsa);
+    let sample = Command::Sample {
+        product: Product::Qris,
+    };
+    let outcome = sandbox.command(sample, NOW).unwrap();
+    let view = sandbox.view(NOW);
+    assert_eq!(
+        Some(view.payments[0].reference_no.clone()),
+        outcome.reference_no
+    );
+    assert!(view.requests.is_empty());
+}

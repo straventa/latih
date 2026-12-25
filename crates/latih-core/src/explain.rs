@@ -96,6 +96,10 @@ impl fmt::Display for Mistake {
     }
 }
 
+/// What `explain` found, and the string the sender signed when the mistake is
+/// a known one. That string may hold an access token.
+pub type Diagnosis = (Explanation, Option<String>);
+
 /// Checks `signature`, as received, and finds the known mistake if it is wrong.
 /// `base_url` is what the signer may have put before the path, for example
 /// `https://example.com/api` or `/api`. An error means the key is unusable.
@@ -106,32 +110,43 @@ pub fn explain(
     key: Key<'_>,
     base_url: Option<&str>,
 ) -> Result<Explanation, KeyError> {
+    diagnose(signed, timestamp, signature, key, base_url).map(|(found, _)| found)
+}
+
+/// Like `explain`, and also says which string was signed by mistake.
+pub fn diagnose(
+    signed: &Signed<'_>,
+    timestamp: &str,
+    signature: &str,
+    key: Key<'_>,
+    base_url: Option<&str>,
+) -> Result<Diagnosis, KeyError> {
     let key = match key {
         Key::RsaPublic(pem) => ParsedKey::rsa(pem)?,
         Key::Secret(secret) => ParsedKey::hmac(secret)?,
     };
     let Ok(expected) = signed.string_to_sign(timestamp) else {
-        return Ok(Explanation::MalformedBody);
+        return Ok((Explanation::MalformedBody, None));
     };
     let decoded = STANDARD.decode(signature).ok();
     if decoded
         .as_ref()
         .is_some_and(|bytes| key.matches(&expected, bytes))
     {
-        return Ok(Explanation::Valid);
+        return Ok((Explanation::Valid, None));
     }
     // Hex digits are also base64 characters, so this comes before the next check.
     if from_hex(signature).is_some_and(|bytes| key.matches(&expected, &bytes)) {
-        return Ok(Explanation::SignatureIsHex);
+        return Ok((Explanation::SignatureIsHex, None));
     }
     let Some(bytes) = decoded.filter(|bytes| !bytes.is_empty()) else {
-        return Ok(Explanation::SignatureNotBase64);
+        return Ok((Explanation::SignatureNotBase64, None));
     };
     Ok(candidates(signed, timestamp, base_url)
         .into_iter()
         .find(|(_, string)| key.matches(string, &bytes))
-        .map_or(Explanation::Unknown, |(mistake, _)| {
-            Explanation::Mistake(mistake)
+        .map_or((Explanation::Unknown, None), |(mistake, string)| {
+            (Explanation::Mistake(mistake), Some(string))
         }))
 }
 

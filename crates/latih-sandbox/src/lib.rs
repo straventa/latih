@@ -30,6 +30,9 @@ pub type Millis = u64;
 /// The longest delay a forced timeout may ask for.
 const MAX_DELAY_MS: u64 = 60_000;
 
+/// The amount of a `Command::Sample` payment.
+const SAMPLE_AMOUNT: &str = "25000.00";
+
 /// What the provider replies next, in place of its normal answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -51,6 +54,11 @@ pub enum Command {
     /// Moves the simulated clock forward, 10 years ahead at most.
     AdvanceClock {
         seconds: u64,
+    },
+    /// Makes a payment of `product` as the app's create call would, for a
+    /// screen whose developer has no app yet. No app request is logged.
+    Sample {
+        product: Product,
     },
     /// Changes the next reply to the app, or with `null` clears the change.
     NextReply {
@@ -169,6 +177,7 @@ impl Sandbox {
                 }
                 self.core.next_reply = reply;
             }
+            Command::Sample { product } => return self.sample(product),
             Command::Reset => {
                 self.core.reset();
                 self.products = Products::default();
@@ -179,6 +188,31 @@ impl Sandbox {
             Command::Transfer(c) => return self.products.transfer.command(&mut self.core, c),
         }
         Ok(Outcome::default())
+    }
+
+    fn sample(&mut self, product: Product) -> Result<Outcome, CommandError> {
+        let own = format!("sample-{}", self.core.next_number());
+        let now = self.core.now();
+        let (path, body) = demo::create_request(product, &own, SAMPLE_AMOUNT, now);
+        let missing = || CommandError::NotAllowed("this product is not available yet".into());
+        let (_, run) = self.products.route("POST", path).ok_or_else(missing)?;
+        let call = snap::Call {
+            body,
+            external_id: self.core.external_id(),
+        };
+        let done = self
+            .products
+            .run(run, &mut self.core, &call)
+            .map_err(|_| CommandError::NotAllowed("the sample payment was refused".into()))?;
+        let reference = done
+            .body
+            .get("referenceNo")
+            .or_else(|| done.body.get("virtualAccountData")?.get("virtualAccountNo"))
+            .and_then(serde_json::Value::as_str);
+        Ok(Outcome {
+            reference_no: reference.map(String::from),
+            data: serde_json::Value::Null,
+        })
     }
 
     /// Requests that must be sent to the app now. They may be sent at once.
