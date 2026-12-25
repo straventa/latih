@@ -51,7 +51,7 @@ jobs:
           node-version: "24"
       - name: build
         run: |
-          if [ -f web/package.json ]; then scripts/build-web.sh; fi
+          scripts/build-web.sh
           cargo build --locked --release -p latih
           mkdir dist
           name="latih-${GITHUB_REF_NAME}-${{ matrix.name }}.tar.gz"

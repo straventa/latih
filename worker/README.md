@@ -38,11 +38,13 @@ Needs Node and the Rust toolchain.
 
 ```sh
 npm ci
-npm run wasm      # builds src/wasm from the Rust crates
+sh ../scripts/build-web.sh  # builds src/wasm and public/
 npm run typecheck
 npm test
 npm run dev       # http://127.0.0.1:8787
 ```
+
+An app on your computer cannot receive callbacks from that, as from a deployed Worker. To test with one, run `npx wrangler dev -c wrangler.local.jsonc --ip 127.0.0.1` and set the callback address to `http://127.0.0.1:<port>`. Never deploy with that file.
 
 ## Deploy
 
@@ -50,7 +52,7 @@ You need your own Cloudflare account.
 
 ```sh
 npm ci
-npm run wasm
+sh ../scripts/build-web.sh
 npx wrangler login
 npx wrangler deploy
 ```

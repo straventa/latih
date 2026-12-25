@@ -18,13 +18,13 @@ It adds `Signed-off-by: Your Name <you@example.com>` and says that you may give 
 
 ## Run the tests
 
-You need Rust (`rust-toolchain.toml` picks the tools), `openssl` and Node 20 or newer on `PATH`.
+You need Rust (`rust-toolchain.toml` picks the tools), `openssl` and Node 24 on `PATH`, and the Chromium of Playwright (`cd web && npm ci && npx playwright install chromium`).
 
 ```sh
 scripts/check.sh
 ```
 
-It runs `fmt`, `clippy`, the tests, the WebAssembly build, a syntax check of the example app and, when `web/` exists, the web build. The checks on GitHub also run `cargo deny check`, `npm audit` and a secret scan.
+It builds the web pages; runs their unit and browser tests; type checks, tests and dry-run builds the Worker; runs `fmt`, `clippy`, the Rust tests and the WebAssembly build; and completes one payment of each kind on the real pages of `latih up` and of the Worker under `wrangler dev`. The checks on GitHub also run `cargo deny check`, `npm audit` and a secret scan.
 
 ## Rules for changes
 

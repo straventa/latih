@@ -19,7 +19,7 @@ You need Rust (`rust-toolchain.toml` picks the version). In a clone of this repo
 cargo install --locked --path crates/latih
 ```
 
-The web page of `latih up` is built into the command when you run `scripts/build-web.sh` first, which needs the `web/` folder and Node. Without it, `latih up` shows a plain page and everything else works.
+The web page of `latih up` is built into the command when you run `scripts/build-web.sh` first, which needs Node. Without it, `latih up` shows a plain page and everything else works. The screens are described in [web/README.md](web/README.md) and the hosted sandbox in [worker/README.md](worker/README.md).
 
 ## Five minutes
 
@@ -122,7 +122,7 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/data -e LATIH_TOKEN \
     -p 127.0.0.1:8520:8520 latih
 ```
 
-The `/_latih` routes then need `Authorization: Bearer $LATIH_TOKEN`. To call an app on your computer, set `app_url = "http://host.docker.internal:3000"` in `latih.toml` and add `up --bind 0.0.0.0 --allow-target host.docker.internal` after the image name.
+The `/_latih` routes then need `Authorization: Bearer $LATIH_TOKEN`; the page asks for the token. Run `scripts/build-web.sh` before `docker build` to have the page in the image. To call an app on your computer, set `app_url = "http://host.docker.internal:3000"` in `latih.toml` and add `up --bind 0.0.0.0 --allow-target host.docker.internal` after the image name.
 
 ## Limits
 
