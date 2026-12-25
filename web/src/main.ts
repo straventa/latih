@@ -63,7 +63,7 @@ document.documentElement.dataset.theme =
   localStorage.getItem("theme") ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
 
 let stop = () => {};
-const main = h("main", { id: "main", tabIndex: -1 });
+let main: HTMLElement;
 
 function route(): string {
   if (payReference(location.pathname)) return "pay";
@@ -114,7 +114,8 @@ function render(): void {
   const screen = current === "pay" ? pay : SCREENS[current][1];
   document.documentElement.lang = currentLanguage();
   document.title = `${t(current === "pay" ? "approveTitle" : SCREENS[current][0])} · Latih`;
-  main.replaceChildren();
+  // A new one each time: an answer that comes late draws into the old one, unseen.
+  main = h("main", { id: "main", tabIndex: -1 });
   const skip = h("a", { className: "skip", href: "#main", onclick: (event) => {
     event.preventDefault();
     main.focus();

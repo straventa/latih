@@ -259,6 +259,8 @@ for (const [build, url, scheme] of [["local", LOCAL, "http"], ["hosted", HOSTED,
   test(`${build}: the callback address and the signing`, async ({ page }) => {
     // The browser logs each refusal.
     page.removeAllListeners("console");
+    // Without this, an address left by an earlier run looks like a saved one.
+    await page.request.post(`${url}_latih/target`, { data: { url: null } });
     await page.goto(`${url}#/connect`);
     const address = page.getByLabel("Where your app takes callbacks");
     await address.fill("ftp://shop.example");
@@ -267,7 +269,7 @@ for (const [build, url, scheme] of [["local", LOCAL, "http"], ["hosted", HOSTED,
     await expect(address).toHaveAttribute("aria-invalid", "true");
     await address.fill(`${scheme}://shop.example`);
     await page.getByRole("button", { name: "Save address" }).click();
-    await expect(page.getByText(`Callbacks go to ${scheme}://shop.example`)).toBeVisible();
+    await expect(page.locator("main").getByText(`Callbacks go to ${scheme}://shop.example`)).toBeVisible();
     if (build === "hosted") {
       await expect(page.getByText(`https://shop.example/.well-known/latih-challenge`)).toBeVisible();
       await page.getByRole("button", { name: "Check now" }).click();

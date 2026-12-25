@@ -195,7 +195,8 @@ export function redraw(root: HTMLElement, ...parts: Child[]): void {
     const box = top ? root.querySelector(`pre[data-k="${key}"]`) : null;
     if (box) box.scrollTop = top;
   }
-  for (const message of alerts()) if (!known.has(message)) announce(message);
+  // A screen the user has left says nothing.
+  if (root.isConnected) for (const message of alerts()) if (!known.has(message)) announce(message);
   if (!inside) return;
   const same = focused ? root.querySelector<HTMLElement>(`[data-k="${focused}"]`) : null;
   if (same) return same.focus({ preventScroll: true });

@@ -124,11 +124,37 @@ test("on one column the results come before the test controls, and on two beside
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page);
   await press(page, "Create payment");
-  const top = async (selector: string) => (await page.locator(selector).boundingBox())!.y;
-  expect(await top(".seen")).toBeLessThan(await top(".test-controls"));
-  expect(await top(".shop")).toBeLessThan(await top(".test-controls"));
+  // Both are measured in one step, because a redraw replaces the elements.
+  const above = (first: string, second: string) =>
+    page.evaluate(([a, b]) => {
+      const [one, two] = [document.querySelector(a), document.querySelector(b)];
+      return !!one && !!two && one.getBoundingClientRect().top < two.getBoundingClientRect().top;
+    }, [first, second] as const);
+  await expect.poll(() => above(".seen", ".test-controls")).toBe(true);
+  await expect.poll(() => above(".shop", ".test-controls")).toBe(true);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect.poll(async () => (await top(".seen")) < (await top(".test-controls"))).toBe(true);
+  await expect.poll(() => above(".seen", ".test-controls")).toBe(true);
+});
+
+test("an answer that comes after leaving a screen does not draw over the next one", async ({ page }) => {
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/_latih/target", async (route) => {
+    await held;
+    await route.fulfill({ json: { url: null } });
+  });
+  await page.goto(`${LOCAL}#/connect`);
+  await page.getByLabel("Where your app takes callbacks").fill("http://late.example");
+  await press(page, "Save address");
+  await page.getByRole("link", { name: "Practise" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Practise");
+  // `save` reads the keys again and then draws.
+  const read = page.waitForResponse("**/_latih/keys");
+  answer();
+  await (await read).finished();
+  await page.waitForTimeout(200);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Practise");
+  await expect(page.getByRole("radio", { name: "HMAC" })).toBeVisible();
 });
 
 test("the pay page shows one heading, then the outcome, and keeps the focus", async ({ page }) => {
