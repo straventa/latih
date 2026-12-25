@@ -1,5 +1,8 @@
 //! Starts the real `latih` and the example app, each with a time limit.
 
+// Each test file uses only some of these.
+#![allow(dead_code)]
+
 use serde_json::Value;
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read, Write};
