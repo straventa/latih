@@ -3,7 +3,7 @@
 /// Seconds since 1970-01-01 UTC for `YYYY-MM-DDTHH:MM:SS`, an optional
 /// fraction (ignored), then `Z` or `+HH:MM` / `-HH:MM`. `None` for anything
 /// else, including dates that do not exist.
-pub(crate) fn unix_seconds(timestamp: &str) -> Option<i64> {
+pub fn unix_seconds(timestamp: &str) -> Option<i64> {
     let bytes = timestamp.as_bytes();
     let number = |from: usize, len: usize, min: i64, max: i64| {
         bytes

@@ -1,0 +1,173 @@
+//! The simulated SNAP provider. It opens no socket, reads no clock and makes no
+//! random numbers: the program around it passes these in. See `docs/design.md`.
+
+mod config;
+mod core;
+mod delivery;
+mod http;
+mod products;
+mod snap;
+mod time;
+mod view;
+
+pub use crate::config::{Config, ConfigError, Limits, Signing};
+pub use crate::delivery::{Delivery, DeliveryId, DeliveryResult, Fault};
+pub use crate::http::{Headers, Request, Response};
+pub use crate::products::{debit, qris, transfer, va, Product};
+pub use crate::view::{CallbackEntry, CallbackOutcome, Money, PaymentView, RequestEntry, View};
+
+use crate::core::Core;
+use crate::products::Products;
+use serde::{Deserialize, Serialize};
+use std::fmt;
+
+/// Milliseconds since 1970-01-01 UTC.
+pub type Millis = u64;
+
+/// What the provider replies next, in place of its normal answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum NextReply {
+    /// Nothing is done; the reply is this HTTP status and SNAP case code.
+    /// A general error is status 500, case 0.
+    Error { status: u16, case: u8 },
+    /// The request is carried out, but the reply is `504` after a delay.
+    Timeout { delay_ms: u64 },
+    /// The request is carried out, and the reply says it is still in progress.
+    Pending,
+}
+
+/// An action from the screen, the command line or a test.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Command {
+    /// Moves the simulated clock forward.
+    AdvanceClock {
+        seconds: u64,
+    },
+    /// Changes the next reply to the app, or with `null` clears the change.
+    NextReply {
+        reply: Option<NextReply>,
+    },
+    /// Removes payments, tokens, logs and waiting callbacks.
+    Reset,
+    Qris(qris::Command),
+    Va(va::Command),
+    Debit(debit::Command),
+    Transfer(transfer::Command),
+}
+
+/// What a command did.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Outcome {
+    /// The payment the command acted on.
+    pub reference_no: Option<String>,
+    /// Anything else the product wants to tell the caller.
+    pub data: serde_json::Value,
+}
+
+/// Why a command was refused.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CommandError {
+    NotFound,
+    NotAllowed(String),
+    Invalid(String),
+}
+
+impl fmt::Display for CommandError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            CommandError::NotFound => f.write_str("there is no such payment"),
+            CommandError::NotAllowed(why) | CommandError::Invalid(why) => f.write_str(why),
+        }
+    }
+}
+
+impl std::error::Error for CommandError {}
+
+/// The simulated provider. It can be saved and loaded with serde; the saved
+/// form holds the keys, so store it like a secret.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Sandbox {
+    core: Core,
+    products: Products,
+}
+
+impl fmt::Debug for Sandbox {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Sandbox")
+            .field("config", &self.core.config)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Sandbox {
+    pub fn new(config: Config) -> Result<Sandbox, ConfigError> {
+        config.check()?;
+        Ok(Sandbox {
+            core: Core::new(config),
+            products: Products::default(),
+        })
+    }
+
+    /// A request from the developer's app to the provider.
+    pub fn handle(&mut self, request: &Request, now: Millis) -> Response {
+        self.core.set_now(now);
+        snap::handle(&mut self.core, &mut self.products, request)
+    }
+
+    /// An action from the screen, the command line or a test.
+    pub fn command(&mut self, command: Command, now: Millis) -> Result<Outcome, CommandError> {
+        self.core.set_now(now);
+        match command {
+            Command::AdvanceClock { seconds } => self.core.advance(seconds),
+            Command::NextReply { reply } => {
+                if let Some(NextReply::Error { status, case }) = reply {
+                    if !(400..600).contains(&status) || case > 99 {
+                        return Err(CommandError::Invalid(
+                            "the status must be 400 to 599 and the case 0 to 99".into(),
+                        ));
+                    }
+                }
+                self.core.next_reply = reply;
+            }
+            Command::Reset => {
+                self.core.reset();
+                self.products = Products::default();
+            }
+            Command::Qris(c) => return self.products.qris.command(&mut self.core, c),
+            Command::Va(c) => return self.products.va.command(&mut self.core, c),
+            Command::Debit(c) => return self.products.debit.command(&mut self.core, c),
+            Command::Transfer(c) => return self.products.transfer.command(&mut self.core, c),
+        }
+        Ok(Outcome::default())
+    }
+
+    /// Requests that must be sent to the app now. They may be sent at once.
+    pub fn take_due(&mut self, now: Millis) -> Vec<Delivery> {
+        self.core.set_now(now);
+        for id in self.core.expired() {
+            self.delivered(id, DeliveryResult::Timeout, now);
+        }
+        self.core.take_due()
+    }
+
+    /// What the app answered. An unknown or repeated `id` changes nothing.
+    pub fn delivered(&mut self, id: DeliveryId, result: DeliveryResult, now: Millis) {
+        self.core.set_now(now);
+        if let Some(sent) = self.core.delivered(id, &result) {
+            self.products.delivered(&mut self.core, &sent, &result);
+        }
+    }
+
+    /// When to call `take_due` next, on the caller's clock.
+    pub fn next_due(&self) -> Option<Millis> {
+        self.core.next_due()
+    }
+
+    /// What a screen shows. Contains no key, secret or access token.
+    pub fn view(&self, now: Millis) -> View {
+        let now = self.core.at(now);
+        view::build(&self.core, self.products.payments(now), now)
+    }
+}
