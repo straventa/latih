@@ -1,0 +1,21 @@
+[
+  { "reason": "MissingSignature", "service": "52", "status": 400, "responseCode": "4005202" },
+  { "reason": "MissingTimestamp", "service": "52", "status": 400, "responseCode": "4005202" },
+  { "reason": "MalformedTimestamp", "service": "52", "status": 400, "responseCode": "4005201" },
+  { "reason": "RepeatedHeader", "service": "52", "status": 400, "responseCode": "4005201" },
+  { "reason": "MalformedBody", "service": "52", "status": 400, "responseCode": "4005200" },
+  { "reason": "BadSignature", "service": "52", "status": 401, "responseCode": "4015200" },
+  { "reason": "WrongClientId", "service": "52", "status": 401, "responseCode": "4015200" },
+  { "reason": "StaleTimestamp", "service": "52", "status": 401, "responseCode": "4015200" },
+  { "reason": "MissingToken", "service": "52", "status": 401, "responseCode": "4015201" },
+  { "reason": "InvalidToken", "service": "52", "status": 401, "responseCode": "4015201" },
+  { "reason": "NotFound", "service": "52", "status": 404, "responseCode": "4045201" },
+  { "reason": "InvalidAmount", "service": "52", "status": 404, "responseCode": "4045213" },
+  { "reason": "Internal", "service": "52", "status": 500, "responseCode": "5005200" },
+  { "reason": "NotFound", "service": "24", "status": 404, "responseCode": "4042412" },
+  { "reason": "NotFound", "service": "25", "status": 404, "responseCode": "4042512" },
+  { "reason": "NotFound", "service": "56", "status": 404, "responseCode": "4045601" },
+  { "reason": "InvalidAmount", "service": "25", "status": 404, "responseCode": "4042513" },
+  { "reason": "Internal", "service": "25", "status": 500, "responseCode": "5002500" },
+  { "reason": "BadSignature", "service": "73", "status": 401, "responseCode": "4017300" }
+]

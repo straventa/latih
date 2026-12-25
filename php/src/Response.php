@@ -31,7 +31,14 @@ final class Response
 
     public static function reject(string $serviceCode, Reason $reason): self
     {
-        return self::make($reason->status(), $serviceCode, $reason->caseCode(), $reason->message(), []);
+        $case = $reason->caseCode();
+        $message = $reason->message();
+        // Virtual account services name the bill instead.
+        if ($reason === Reason::TransactionNotFound && ($serviceCode === '24' || $serviceCode === '25')) {
+            [$case, $message] = ['12', 'invalid bill or virtual account'];
+        }
+
+        return self::make($reason->status(), $serviceCode, $case, $message, []);
     }
 
     /** Sends the answer in plain PHP. */

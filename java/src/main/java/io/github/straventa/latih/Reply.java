@@ -38,8 +38,14 @@ public final class Reply {
     }
 
     public static Reply reject(Reason reason, String serviceCode) {
-        return new Reply(
-                reason.status(), serviceCode, reason.caseCode(), reason.message(), "");
+        String caseCode = reason.caseCode();
+        String message = reason.message();
+        // Virtual account services name the bill instead.
+        if (reason == Reason.NOT_FOUND && (serviceCode.equals("24") || serviceCode.equals("25"))) {
+            caseCode = "12";
+            message = "invalid bill or virtual account";
+        }
+        return new Reply(reason.status(), serviceCode, caseCode, message, "");
     }
 
     public int status() {

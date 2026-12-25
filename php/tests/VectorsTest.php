@@ -7,7 +7,9 @@ namespace Straventa\LatihSnap\Tests;
 use PHPUnit\Framework\TestCase;
 use Straventa\LatihSnap\Key;
 use Straventa\LatihSnap\KeyError;
+use Straventa\LatihSnap\Reason;
 use Straventa\LatihSnap\Refused;
+use Straventa\LatihSnap\Response;
 use Straventa\LatihSnap\Signer;
 use Straventa\LatihSnap\Snap;
 use Straventa\LatihSnap\TokenVerifier;
@@ -182,6 +184,21 @@ final class VectorsTest extends TestCase
                 $got = $e->problem->name;
             }
             self::assertSame($case['expect'], $got, $case['name']);
+        }
+    }
+
+    /** Every case in spec/replies.json: the answer that refuses a callback. */
+    public function testReplies(): void
+    {
+        $cases = json_decode(file_get_contents(self::SPEC . '/replies.json'), true, 512, JSON_THROW_ON_ERROR);
+        self::assertNotEmpty($cases);
+        // Names that differ in this library.
+        $names = ['NotFound' => 'TransactionNotFound', 'Internal' => 'InternalError'];
+        foreach ($cases as $case) {
+            $name = $names[$case['reason']] ?? $case['reason'];
+            $response = Response::reject($case['service'], constant(Reason::class . "::$name"));
+            self::assertSame($case['status'], $response->status, $name);
+            self::assertSame($case['responseCode'], json_decode($response->body, true)['responseCode'], $name);
         }
     }
 }

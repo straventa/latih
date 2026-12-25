@@ -46,6 +46,11 @@ final class Fixtures {
         return (List<Map<String, Object>>) all.get(section);
     }
 
+    @SuppressWarnings("unchecked")
+    static List<Map<String, Object>> replies() {
+        return (List<Map<String, Object>>) Json.parse(read(SPEC.resolve("replies.json")));
+    }
+
     /** Headers, leaving out those whose value is null. */
     static Map<String, List<String>> headers(Object... namesAndValues) {
         Map<String, List<String>> headers = new LinkedHashMap<>();

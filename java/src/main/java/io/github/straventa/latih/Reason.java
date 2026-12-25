@@ -22,12 +22,12 @@ public enum Reason {
     MALFORMED_BODY(400, "00", "the body is not valid JSON"),
     /** The signature does not match. */
     BAD_SIGNATURE(401, "00", "the signature does not match"),
-    /** For your code: no such order. */
+    /** For your code: no such order. Services 24 and 25 answer case 12, which names the bill. */
     NOT_FOUND(404, "01", "transaction not found"),
     /** For your code: the amount or currency is not the order's. */
     INVALID_AMOUNT(404, "13", "invalid amount"),
     /** For your code: something failed on your side. */
-    INTERNAL(500, "01", "internal error");
+    INTERNAL(500, "00", "internal error");
 
     private final int status;
     private final String caseCode;
