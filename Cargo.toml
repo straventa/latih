@@ -16,3 +16,10 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = "debuginfo"
+
+# RSA keys are made and used in debug builds too, which is very slow without this.
+[profile.dev.package]
+crypto-bigint.opt-level = 3
+crypto-primes.opt-level = 3
+rsa.opt-level = 3
+sha2.opt-level = 3

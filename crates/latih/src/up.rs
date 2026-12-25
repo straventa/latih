@@ -1,0 +1,233 @@
+//! `latih up`: the provider, its delivery loop and its page.
+
+use crate::client::{Client, SendError};
+use crate::project::{self, Project};
+use crate::server::{self, lock, now, Shared};
+use latih_sandbox::{Delivery, DeliveryResult, DemoApp, Sandbox};
+use serde_json::json;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tokio::net::TcpListener;
+
+const TOKEN_ENV: &str = "LATIH_TOKEN";
+/// Deliveries of a demo-only run are never sent, so this is never called.
+const DEMO_URL: &str = "http://demo.invalid";
+
+pub const HELP: &str = "\
+Routes:
+  /v1.0/...             the SNAP API your app calls
+  GET  /_latih/view     payments, requests and callbacks
+  POST /_latih/command  one action as JSON, for example
+                        {\"type\":\"qris\",\"action\":\"pay\",\"reference_no\":\"...\"}
+  POST /_latih/demo     let the built-in demo app create something, for example
+                        {\"type\":\"create_qris\",\"amount\":\"10000.00\"}
+  GET  /_latih/keys     the values your app needs
+
+Latih listens on 127.0.0.1. Any other --bind address needs a token of at least
+16 characters in the environment variable LATIH_TOKEN, which the /_latih routes
+then expect as `Authorization: Bearer <token>`.
+
+Without app_url in latih.toml, the demo app answers every callback.
+TEST - NOT A PAYMENT";
+
+#[derive(clap::Args)]
+pub struct Args {
+    /// The settings file that `latih init` wrote
+    #[arg(long, default_value = "latih.toml")]
+    config: PathBuf,
+    /// The address to listen on
+    #[arg(long, default_value_t = IpAddr::V4(Ipv4Addr::LOCALHOST))]
+    bind: IpAddr,
+    /// The port, in place of the one in latih.toml; 0 picks a free one
+    #[arg(long)]
+    port: Option<u16>,
+    /// The address others use to reach Latih, when it is not on 127.0.0.1
+    #[arg(long, value_name = "URL")]
+    public_url: Option<String>,
+    /// A host that callbacks may go to besides this computer; may be repeated
+    #[arg(long, value_name = "HOST")]
+    allow_target: Vec<String>,
+}
+
+/// A provider that listens but sends nothing yet.
+pub struct Provider {
+    pub shared: Arc<Shared>,
+    pub listener: TcpListener,
+    pub url: String,
+}
+
+/// The `Host` values that name this server.
+fn hosts(address: SocketAddr, public_url: &str) -> Vec<String> {
+    let port = address.port();
+    let mut hosts = vec![
+        address.to_string(),
+        format!("127.0.0.1:{port}"),
+        format!("localhost:{port}"),
+        format!("[::1]:{port}"),
+    ];
+    let public = public_url.split_once("://").map(|(_, rest)| rest);
+    let public = public.and_then(|rest| rest.split('/').next());
+    hosts.extend(public.map(str::to_string));
+    hosts
+}
+
+pub async fn provider(
+    project: &Project,
+    bind: IpAddr,
+    port: u16,
+    public_url: Option<String>,
+    allow_target: &[String],
+) -> Result<Provider, String> {
+    let token = if bind.is_loopback() {
+        None
+    } else {
+        let token = std::env::var(TOKEN_ENV).unwrap_or_default();
+        if token.len() < 16 || !token.bytes().all(|b| b.is_ascii_graphic()) {
+            return Err(format!(
+                "{bind} can be reached by others: set {TOKEN_ENV} to 16 or more characters"
+            ));
+        }
+        Some(token)
+    };
+    let listener = TcpListener::bind((bind, port)).await.map_err(|e| {
+        format!("cannot listen on port {port}: {e}. Stop what uses it, or change `port`")
+    })?;
+    let address = listener
+        .local_addr()
+        .map_err(|e| format!("cannot listen: {e}"))?;
+    let local = SocketAddr::new(
+        if bind.is_unspecified() {
+            IpAddr::V4(Ipv4Addr::LOCALHOST)
+        } else {
+            bind
+        },
+        address.port(),
+    );
+    let url = public_url.unwrap_or_else(|| format!("http://{local}"));
+    let mut config = project.config(url.clone(), allow_target)?;
+    if config.callback_base_url.is_none() {
+        config.callback_base_url = Some(DEMO_URL.into());
+    }
+    let demo = project.demo_config()?;
+    let mut keys = json!({
+        "client_id": config.client_id,
+        "client_secret": config.client_secret,
+        "provider_public_key": project.secret(project::PROVIDER_PUBLIC)?,
+        "callback_signing": config.callback_signing,
+        "base_url": url,
+    });
+    if let Some(demo) = &demo {
+        keys["private_key"] = demo.private_key.as_str().into();
+    }
+    let demo = demo
+        .map(DemoApp::new)
+        .transpose()
+        .map_err(|e| e.to_string())?;
+    let sandbox = Sandbox::new(config).map_err(|e| e.to_string())?;
+    let shared = Arc::new(Shared {
+        sandbox: Mutex::new(sandbox),
+        demo: demo.map(Mutex::new),
+        keys,
+        hosts: hosts(address, &url),
+        token,
+    });
+    Ok(Provider {
+        shared,
+        listener,
+        url,
+    })
+}
+
+/// Whether the demo app made what this call is about.
+fn about_demo_order(demo: &DemoApp, delivery: &Delivery) -> bool {
+    let body = String::from_utf8_lossy(&delivery.body);
+    demo.orders().iter().any(|order| {
+        std::iter::once(&order.partner_reference_no)
+            .chain(&order.reference_no)
+            .any(|reference| body.contains(&format!("\"{reference}\"")))
+    })
+}
+
+async fn deliver(shared: Arc<Shared>, client: Client, delivery: Delivery, demo_only: bool) {
+    let demo_answer = shared.demo.as_ref().and_then(|demo| {
+        let mut demo = lock(demo);
+        (demo_only || about_demo_order(&demo, &delivery)).then(|| demo.answer(&delivery, now()))
+    });
+    let result = match demo_answer {
+        Some(result) => result,
+        None => {
+            let sent = client
+                .send(
+                    &delivery.method,
+                    &delivery.url,
+                    &delivery.headers.0,
+                    delivery.body,
+                    Duration::from_millis(delivery.timeout_ms),
+                )
+                .await;
+            match sent {
+                Ok(answer) => DeliveryResult::Answer {
+                    status: answer.status,
+                    body: answer.body,
+                },
+                Err(SendError::Timeout) => DeliveryResult::Timeout,
+                Err(SendError::Failed(why)) => DeliveryResult::Failed(why),
+            }
+        }
+    };
+    lock(&shared.sandbox).delivered(delivery.id, result, now());
+}
+
+/// Sends what is due, for as long as the program runs.
+async fn deliveries(shared: Arc<Shared>, client: Client, demo_only: bool) {
+    let mut tick = tokio::time::interval(Duration::from_millis(100));
+    loop {
+        tick.tick().await;
+        let due = lock(&shared.sandbox).take_due(now());
+        for delivery in due {
+            let call = deliver(shared.clone(), client.clone(), delivery, demo_only);
+            tokio::spawn(call);
+        }
+    }
+}
+
+/// Ctrl-C, or the signal a container is stopped with.
+async fn stop_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+        if let Ok(mut terminate) = signal(SignalKind::terminate()) {
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => {}
+                _ = terminate.recv() => {}
+            }
+            return;
+        }
+    }
+    let _ = tokio::signal::ctrl_c().await;
+}
+
+pub async fn run(args: Args) -> Result<(), String> {
+    let project = Project::load(&args.config)?;
+    let port = args.port.unwrap_or(project.settings.port);
+    let provider = provider(
+        &project,
+        args.bind,
+        port,
+        args.public_url,
+        &args.allow_target,
+    )
+    .await?;
+    let demo_only = project.settings.app_url.is_none();
+    let client = Client::new(args.allow_target);
+    tokio::spawn(deliveries(provider.shared.clone(), client, demo_only));
+    println!("Latih listens on {}", provider.url);
+    println!("TEST - NOT A PAYMENT. No money moves. Press Ctrl-C to stop.");
+    let serve = axum::serve(provider.listener, server::router(provider.shared));
+    tokio::select! {
+        served = serve => served.map_err(|e| format!("the server stopped: {e}")),
+        () = stop_signal() => Ok(()),
+    }
+}

@@ -13,7 +13,7 @@ pub(crate) fn jakarta_day(time: Millis) -> u64 {
 }
 
 /// `YYYY-MM-DDTHH:MM:SS+07:00`.
-pub(crate) fn format(time: Millis) -> String {
+pub fn format(time: Millis) -> String {
     let seconds = time.min(MAX_TIME) / 1000 + JAKARTA_SECONDS;
     let (day, rest) = (seconds / 86_400, seconds % 86_400);
     // Days to a date, with years counted from March so that the leap day is last.
