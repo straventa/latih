@@ -8,5 +8,6 @@ latih.json
 .tools/
 web/src/wasm/
 worker/src/wasm/
-# The built web page, from scripts/build-web.sh.
+# The built web pages, from scripts/build-web.sh.
 crates/latih/assets/
+worker/public/

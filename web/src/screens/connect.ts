@@ -2,6 +2,8 @@
 import type { Screen } from "../app.ts";
 import { moment } from "../format.ts";
 import { currentLanguage, t, type Key } from "../i18n.ts";
+import { tokenForm } from "../token.ts";
+import { Locked } from "../transport.ts";
 import { alertBox, button, copyButton, h, redraw, type Child } from "../ui.ts";
 import { skeleton } from "./practise.ts";
 
@@ -18,15 +20,17 @@ const SECRET = /secret|private|token/i;
 export const connect: Screen = (main, app) => {
   let keys: Record<string, unknown> | null = null;
   let failed = false;
+  let locked = false;
   const shown = new Set<string>();
 
   async function load(): Promise<void> {
-    failed = false;
+    failed = locked = false;
     draw();
     try {
       keys = await (await app.transport()).keys();
-    } catch {
-      failed = true;
+    } catch (error) {
+      locked = error instanceof Locked;
+      failed = !locked;
     }
     draw();
   }
@@ -54,15 +58,16 @@ export const connect: Screen = (main, app) => {
   }
 
   function values(found: Record<string, unknown>): Child[] {
-    const { challenge, session_ends_at, ...rest } = found;
+    // The base address has its own row above.
+    const { challenge_code, session_ends_at, base_url: _, ...rest } = found;
     const rows = Object.entries(rest)
       .filter((entry): entry is [string, string] => typeof entry[1] === "string")
       .map(([name, text]) => value(name, LABELS[name] ? t(LABELS[name]) : name, text));
     return [
       rows,
       "callback_url" in rest && !rest.callback_url ? h("p", { className: "hint" }, t("noCallbackAddress")) : null,
-      typeof challenge === "string"
-        ? [h("h2", {}, t("ownership")), h("p", {}, t("ownershipHint")), value("challenge", t("challengeCode"), challenge)]
+      typeof challenge_code === "string"
+        ? [h("h2", {}, t("ownership")), h("p", {}, t("ownershipHint")), value("challenge", t("challengeCode"), challenge_code)]
         : null,
       typeof session_ends_at === "string"
         ? h("p", {}, `${t("sessionEnds")}: ${moment(session_ends_at, currentLanguage())}`)
@@ -79,8 +84,9 @@ export const connect: Screen = (main, app) => {
         "section",
         { className: "card" },
         value("base", t("baseAddress"), location.origin + app.root.replace(/\/$/, "")),
+        locked ? tokenForm(() => void load()) : null,
         failed ? alertBox(t("loadFailed"), button("retry", t("retry"), () => void load())) : null,
-        keys ? values(keys) : failed ? null : skeleton(),
+        keys ? values(keys) : failed || locked ? null : skeleton(),
       ),
     );
   }

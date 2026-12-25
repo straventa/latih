@@ -87,7 +87,7 @@ export function stub(dist: string, port: number, prefix: string, kind: Kind): Se
         private_key: key("rsa-private"),
         provider_public_key: key("rsa-next-public"),
         callback_url: APP,
-        ...(kind === "hosted" ? { challenge: "latih-challenge-code", session_ends_at: "2026-12-26T10:00:00+07:00" } : {}),
+        ...(kind === "hosted" ? { challenge_code: "latih-challenge-code", session_ends_at: "2026-12-26T10:00:00+07:00" } : {}),
       });
     }
     if (request.method === "POST" && name === "command") {

@@ -159,6 +159,9 @@ const en = {
   seeConnect: "See all connection values",
   loading: "Loading",
   loadFailed: "Could not reach the simulator.",
+  token: "Latih token",
+  tokenHint: "The value of LATIH_TOKEN that latih up was started with.",
+  useToken: "Use token",
   retry: "Try again",
   commandFailed: "That did not work:",
 
@@ -359,6 +362,9 @@ const id: Text = {
   seeConnect: "Lihat semua nilai koneksi",
   loading: "Memuat",
   loadFailed: "Simulator tidak bisa dihubungi.",
+  token: "Token Latih",
+  tokenHint: "Nilai LATIH_TOKEN yang dipakai saat menjalankan latih up.",
+  useToken: "Pakai token",
   retry: "Coba lagi",
   commandFailed: "Tidak berhasil:",
 

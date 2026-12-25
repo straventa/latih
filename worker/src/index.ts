@@ -58,7 +58,7 @@ async function createSession(request: Request, env: Env, origin: string): Promis
 }
 
 function file(env: Env, url: URL, path: string): Promise<Response> {
-  const name = path === "/" || path.startsWith("/pay/") ? "/index.html" : path;
+  const name = path === "/" ? "/index.html" : path.startsWith("/pay/") ? "/pay.html" : path;
   return env.ASSETS.fetch(new URL(name, url.origin));
 }
 

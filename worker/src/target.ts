@@ -63,8 +63,8 @@ async function call(url: URL, init: RequestInit, limit: number, keep: (response:
 }
 
 /** Whether the host shows the session's code, which only its owner can put there. */
-export async function showsCode(host: string, code: string): Promise<boolean> {
-  const url = new URL(`https://${host}/.well-known/latih-challenge`);
+export async function showsCode(origin: string, code: string): Promise<boolean> {
+  const url = new URL("/.well-known/latih-challenge", origin);
   const result = await call(url, {}, TIMEOUT_MS, () => 128);
   return "status" in result && result.status === 200 && new TextDecoder().decode(result.body).trim() === code;
 }

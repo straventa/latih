@@ -5,6 +5,7 @@ import { currentLanguage, said, t, type Key } from "../i18n.ts";
 import { live, type Live } from "../live.ts";
 import { faultKey, timeline } from "../log.ts";
 import { facts, PAYS, phone, statusPill, type PhoneState } from "../phone.ts";
+import { tokenForm } from "../token.ts";
 import type { Command, Payment, Product, View } from "../types.ts";
 import { alertBox, button, field, h, icon, redraw, segmented, select, type Child } from "../ui.ts";
 
@@ -277,7 +278,9 @@ export const practise: Screen = (main, app) => {
       h("h1", {}, t("practise")),
       tabs,
       state.commandError ? alertBox(`${t("commandFailed")} ${said(state.commandError)}`) : null,
-      state.loadError
+      state.locked
+        ? tokenForm(() => void state.refresh())
+        : state.loadError
         ? alertBox(t("loadFailed"), button("retry", t("retry"), () => void state.refresh()))
         : null,
       loading ? (state.loadError ? null : skeleton()) : h("div", { className: "stack" }, content(state.view!)),

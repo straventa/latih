@@ -7,11 +7,24 @@ export interface Transport {
   keys(): Promise<Record<string, unknown>>;
 }
 
+/** The control routes want the token of `latih up`, or got a wrong one. */
+export class Locked extends Error {}
+
+const TOKEN = "latih-token";
+
+/** Kept until the tab closes. */
+export const saveToken = (token: string): void => sessionStorage.setItem(TOKEN, token);
+
 /** The control API under `<root>_latih/`, as in docs/design.md. */
 export function httpTransport(root: string): Transport {
   async function call<T>(path: string, init?: RequestInit): Promise<T> {
-    const response = await fetch(`${root}_latih/${path}`, { ...init, cache: "no-store", redirect: "error" });
+    const headers = new Headers(init?.headers);
+    // The unit tests run this outside a browser, where there is no storage.
+    const token = globalThis.sessionStorage?.getItem(TOKEN);
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    const response = await fetch(`${root}_latih/${path}`, { ...init, headers, cache: "no-store", redirect: "error" });
     const text = await response.text();
+    if (response.status === 401) throw new Locked(errorText(text));
     if (!response.ok) throw new Error(errorText(text) || `HTTP ${response.status}`);
     return JSON.parse(text) as T;
   }

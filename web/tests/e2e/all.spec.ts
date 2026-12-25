@@ -227,3 +227,19 @@ test("a simulator that stops answering is said so, with a retry", async ({ page 
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
+
+test("a simulator that wants a token is given one, and remembers it", async ({ page }) => {
+  // The browser logs each refusal.
+  page.removeAllListeners("console");
+  await page.route("**/_latih/**", (route) =>
+    route.request().headers().authorization === "Bearer the-right-token-0001"
+      ? route.continue()
+      : route.fulfill({ status: 401, json: { error: "the token is missing or wrong" } }),
+  );
+  await page.goto(LOCAL);
+  await page.getByLabel("Latih token").fill("the-right-token-0001");
+  await page.getByRole("button", { name: "Use token" }).click();
+  await expect(page.locator('[data-k="create"]')).toBeVisible();
+  await page.goto(`${LOCAL}#/connect`);
+  await expect(page.locator('[data-k="copy-client_id"]')).toBeVisible();
+});

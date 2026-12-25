@@ -3,6 +3,7 @@ import { payReference, type Screen } from "../app.ts";
 import { said, t } from "../i18n.ts";
 import { live, type Live } from "../live.ts";
 import { phone } from "../phone.ts";
+import { tokenForm } from "../token.ts";
 import type { Command } from "../types.ts";
 import { alertBox, button, h, redraw } from "../ui.ts";
 import { skeleton } from "./practise.ts";
@@ -25,7 +26,9 @@ export const pay: Screen = (main, app) => {
       main,
       h("h1", { className: "narrow" }, t("approveTitle")),
       state.commandError ? alertBox(`${t("commandFailed")} ${said(state.commandError)}`) : null,
-      state.loadError ? alertBox(t("loadFailed"), button("retry", t("retry"), () => void state.refresh())) : null,
+      state.locked
+        ? tokenForm(() => void state.refresh())
+        : state.loadError ? alertBox(t("loadFailed"), button("retry", t("retry"), () => void state.refresh())) : null,
       !state.view
         ? state.loadError ? null : skeleton()
         : payment

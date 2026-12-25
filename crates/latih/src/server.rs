@@ -234,20 +234,21 @@ fn content_type(name: &str) -> &'static str {
     }
 }
 
-/// A file of the page. `/` and `/pay/<reference>` are the page itself.
+/// A file of the page. `/` is the page and `/pay/<reference>` the pay page.
 fn page(path: &str) -> Response {
     let mut name = path.trim_start_matches('/');
-    if name.is_empty()
-        || name
-            .strip_prefix("pay/")
-            .is_some_and(|r| !r.contains(['/', '.']))
-    {
+    let pay = name
+        .strip_prefix("pay/")
+        .is_some_and(|r| !r.contains(['/', '.']));
+    if name.is_empty() {
         name = "index.html";
+    } else if pay {
+        name = "pay.html";
     }
     let found = ASSETS.iter().find(|(n, _)| *n == name).map(|(_, b)| *b);
     let body = match found {
         Some(bytes) => bytes,
-        None if name == "index.html" => NO_PAGE.as_bytes(),
+        None if name == "index.html" || pay => NO_PAGE.as_bytes(),
         None => return error(StatusCode::NOT_FOUND, "there is no such file"),
     };
     let headers = [

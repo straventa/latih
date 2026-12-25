@@ -229,6 +229,7 @@ export class Session extends DurableObject<Env> {
         provider_public_key: stored.providerPublicKey,
         callback_url: stored.target,
         challenge_code: stored.code,
+        session_ends_at: new Date(stored.expiresAt).toISOString(),
       }),
     );
   }
@@ -262,7 +263,7 @@ export class Session extends DurableObject<Env> {
     let url: URL | null = null;
     if (address !== null) {
       if (typeof address !== "string") return errorReply(400, '"url" must be a text or null');
-      const checked = checkTarget(address, live.stored.host);
+      const checked = this.allowed(address, live.stored.host);
       if (typeof checked === "string") return errorReply(400, checked);
       if (address.includes("?")) return errorReply(400, "the callback address must have no query");
       url = checked;
@@ -277,20 +278,25 @@ export class Session extends DurableObject<Env> {
       200,
       JSON.stringify({
         url: live.stored.target,
-        challenge_url: url && `https://${url.hostname}/.well-known/latih-challenge`,
+        challenge_url: url && `${url.origin}/.well-known/latih-challenge`,
         challenge_code: live.stored.code,
       }),
     );
   }
 
+  /** Which addresses may be called. Only `worker/local/` changes this, on a developer's computer. */
+  protected allowed(address: string, ownHost: string): URL | string {
+    return checkTarget(address, ownHost);
+  }
+
   /** Checks everything again for each send. */
   private async deliver(live: Live, delivery: Delivery, checks: Map<string, Promise<boolean>>): Promise<Result> {
     if (this.env.CALLBACKS_ENABLED !== "true") return { failed: "callbacks are switched off" };
-    const url = checkTarget(delivery.url, live.stored.host);
+    const url = this.allowed(delivery.url, live.stored.host);
     if (typeof url === "string") return { failed: url };
     let check = checks.get(url.hostname);
     if (!check) {
-      check = this.owns(live, url.hostname);
+      check = this.owns(live, url);
       checks.set(url.hostname, check);
     }
     if (!(await check)) {
@@ -299,11 +305,12 @@ export class Session extends DurableObject<Env> {
     return send(url, delivery);
   }
 
-  private async owns(live: Live, host: string): Promise<boolean> {
+  private async owns(live: Live, url: URL): Promise<boolean> {
     const { proof, code } = live.stored;
+    const host = url.hostname;
     const now = Date.now();
     if (proof?.host === host && now - proof.at < (proof.owned ? PROOF_MS : RECHECK_MS)) return proof.owned;
-    const owned = await showsCode(host, code);
+    const owned = await showsCode(url.origin, code);
     live.stored.proof = { host, owned, at: now };
     return owned;
   }

@@ -1,5 +1,5 @@
 import type { App } from "./app.ts";
-import type { Transport } from "./transport.ts";
+import { Locked, type Transport } from "./transport.ts";
 import type { Command, Outcome, View } from "./types.ts";
 
 /** The view of the simulator, fetched again while a screen is open. */
@@ -8,6 +8,8 @@ export type Live = {
   /** Why the latest fetch or command failed. */
   loadError: string | null;
   commandError: string | null;
+  /** The latest fetch needs the token of `latih up`. */
+  locked: boolean;
   transport: Transport | null;
   run(command: Command): Promise<Outcome | null>;
   refresh(): Promise<void>;
@@ -23,6 +25,7 @@ export function live(app: App, changed: () => void, tick: (view: View) => void =
     view: null,
     loadError: null,
     commandError: null,
+    locked: false,
     transport: null,
     async run(command) {
       state.commandError = null;
@@ -44,9 +47,11 @@ export function live(app: App, changed: () => void, tick: (view: View) => void =
         if (stopped) return;
         state.view = view;
         state.loadError = null;
+        state.locked = false;
         tick(view);
       } catch (error) {
         state.loadError = (error as Error).message;
+        state.locked = error instanceof Locked;
       }
       if (stopped) return;
       const shown = JSON.stringify([state.loadError, state.view && { ...state.view, now: "" }]);

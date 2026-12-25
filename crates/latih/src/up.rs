@@ -107,6 +107,8 @@ pub async fn provider(
     );
     let url = public_url.unwrap_or_else(|| format!("http://{local}"));
     let mut config = project.config(url.clone(), allow_target)?;
+    // Empty when there is no app: the demo app then answers.
+    let callback_url = config.callback_base_url.clone().unwrap_or_default();
     if config.callback_base_url.is_none() {
         config.callback_base_url = Some(DEMO_URL.into());
     }
@@ -116,6 +118,7 @@ pub async fn provider(
         "client_secret": config.client_secret,
         "provider_public_key": project.secret(project::PROVIDER_PUBLIC)?,
         "callback_signing": config.callback_signing,
+        "callback_url": callback_url,
         "base_url": url,
     });
     if let Some(demo) = &demo {
