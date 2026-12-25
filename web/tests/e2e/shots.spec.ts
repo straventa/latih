@@ -11,6 +11,7 @@ const SCREENS: [name: string, url: string, steps: string[]][] = [
   ["practise-va", `${SITE}#/practise`, ["product-va", "create"]],
   ["practise-debit", `${SITE}#/practise`, ["product-debit", "create"]],
   ["practise-transfer", `${SITE}#/practise`, ["product-transfer", "create"]],
+  ["local-transfer", LOCAL, ["product-transfer", "create"]],
   ["pay", `${SITE}#/practise`, ["product-debit", "create", "pay-page"]],
   ["checker", `${SITE}#/check`, ["example", "check"]],
   ["local-empty", LOCAL, ["product-transfer"]],

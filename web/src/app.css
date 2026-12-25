@@ -69,6 +69,7 @@ input[type="text"], select, textarea {
 textarea { font-family: var(--mono); font-size: 13px; resize: vertical; }
 input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: var(--signal); box-shadow: 0 0 0 3px var(--signal-100), 0 0 0 4px var(--signal); }
 [aria-invalid="true"] { border-color: var(--danger) !important; }
+a[data-k] { display: inline-flex; align-items: center; min-height: 44px; }
 .check { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; font-weight: 500; }
 .check input { width: 24px; height: 24px; accent-color: var(--accent); flex: none; }
 

@@ -6,7 +6,7 @@ import { accessible, expect, noSidewaysScroll, test } from "./fixtures.ts";
 /** A payment on screen and an open log entry, so that the page is full. */
 async function fill(page: Page): Promise<void> {
   await page.locator('[data-k="create"]').click();
-  await page.locator('[data-k^="act-pay"], [data-k^="act-approve"]').first().click();
+  await page.locator('[data-k="act-pay"]').first().click();
   await page.locator(".log summary").last().click();
 }
 
@@ -33,6 +33,16 @@ const SCREENS: Screen[] = [
       await page.locator('[data-k="product-va"]').click();
       await page.locator('[data-k="create"]').click();
       await open(".account")(page);
+    },
+  },
+  {
+    name: "practise-transfer",
+    url: `${SITE}#/practise`,
+    ready: async (page) => {
+      await page.locator('[data-k="product-transfer"]').click();
+      await page.locator('[data-k="create"]').click();
+      await page.locator('[data-k="act-complete"]').click();
+      await page.locator(".log summary").last().click();
     },
   },
   {

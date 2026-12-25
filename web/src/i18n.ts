@@ -48,6 +48,10 @@ const en = {
   controls: "Test controls",
   payment: "Payment",
   pay: "Pay",
+  complete: "Complete",
+  fromAccount: "From account",
+  toAccount: "To account",
+  bankCode: "Bank code",
   approve: "Approve",
   reject: "Decline",
   backToShop: "Back to the shop",
@@ -133,7 +137,7 @@ const en = {
   noOrders: "The shop has no orders yet.",
 
   log: "Requests and callbacks",
-  logEmpty: "Nothing yet. Create a payment to see the first request.",
+  logEmpty: "No requests or callbacks yet.",
   fromApp: "Your app to Latih",
   toApp: "Latih to your app",
   headers: "Headers",
@@ -244,6 +248,10 @@ const id: Text = {
   controls: "Kontrol pengujian",
   payment: "Pembayaran",
   pay: "Bayar",
+  complete: "Selesaikan",
+  fromAccount: "Dari rekening",
+  toAccount: "Ke rekening",
+  bankCode: "Kode bank",
   approve: "Setujui",
   reject: "Tolak",
   backToShop: "Kembali ke toko",
@@ -329,7 +337,7 @@ const id: Text = {
   noOrders: "Toko belum punya pesanan.",
 
   log: "Permintaan dan callback",
-  logEmpty: "Belum ada. Buat pembayaran untuk melihat permintaan pertama.",
+  logEmpty: "Belum ada permintaan atau callback.",
   fromApp: "Aplikasi Anda ke Latih",
   toApp: "Latih ke aplikasi Anda",
   headers: "Header",
@@ -420,6 +428,13 @@ export const messages: Record<string, string> = {
   "there is no payment to tell the app about": "belum ada pembayaran untuk diberitahukan ke aplikasi",
   "this product is not available yet": "produk ini belum tersedia",
   "the sample payment was refused": "pembayaran contoh ditolak",
+  "this callback has no amount to change": "callback ini tidak punya jumlah yang bisa diubah",
+  "this callback has no status to change": "callback ini tidak punya status yang bisa diubah",
+  "a forged token needs HMAC callback signing": "token palsu memerlukan tanda tangan callback HMAC",
+  "an amount is needed": "jumlah harus diisi",
+  "this number holds no more payments": "nomor ini tidak bisa menerima pembayaran lagi",
+  "a number is up to 8 digits, then up to 20 digits": "nomor berisi paling banyak 8 angka, lalu paling banyak 20 angka",
+  "the app created this number: pay it": "aplikasi yang membuat nomor ini: bayar saja",
 };
 
 let language: Language | undefined;

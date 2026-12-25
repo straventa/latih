@@ -22,10 +22,10 @@ export function statusPill(status: string): HTMLElement {
   return pill(tone, t(key));
 }
 
-const ACTIONS: Record<string, Key> = { pay: "pay", approve: "approve", reject: "reject", fail: "fail", expire: "expire", refund: "refund", notify: "notify" };
+const ACTIONS: Record<string, Key> = { complete: "complete", pay: "pay", approve: "approve", reject: "reject", fail: "fail", expire: "expire", refund: "refund", notify: "notify" };
 
 /** The actions that settle a payment: the one accent button of a screen. */
-export const PAYS = ["pay", "approve"];
+export const PAYS = ["pay", "approve", "complete"];
 
 export type Press = (command: Command) => void;
 
@@ -115,12 +115,22 @@ function approval(payment: Payment): Child[] {
   return [h("h3", {}, t("approveTitle")), h("p", {}, t("merchant")), money(payment.amount), statusPill(payment.status)];
 }
 
-/** Any other product: the amount and what the product tells about itself. */
-function other(payment: Payment): Child[] {
-  const rows = Object.entries(payment.details)
-    .filter(([, value]) => typeof value === "string" || typeof value === "number")
-    .map(([name, value]): [string, Child] => [name.replace(/_/g, " "), String(value)]);
-  return [h("h3", {}, t(payment.product)), money(payment.amount), facts(rows), statusPill(payment.status)];
+function transfer(payment: Payment): Child[] {
+  const details = payment.details as {
+    source_account_no?: string;
+    beneficiary_account_no?: string;
+    beneficiary_bank_code?: string | null;
+  };
+  return [
+    h("h3", {}, t("transfer")),
+    money(payment.amount),
+    facts([
+      [t("fromAccount"), details.source_account_no],
+      [t("toAccount"), details.beneficiary_account_no],
+      [t("bankCode"), details.beneficiary_bank_code],
+    ]),
+    statusPill(payment.status),
+  ];
 }
 
 export function phone(payment: Payment, press: Press, state: PhoneState, payPage?: string, only?: string[]): HTMLElement {
@@ -128,7 +138,7 @@ export function phone(payment: Payment, press: Press, state: PhoneState, payPage
     qris: () => qris(payment),
     va: () => virtualAccount(payment, state),
     debit: () => approval(payment),
-    transfer: () => other(payment),
+    transfer: () => transfer(payment),
   }[payment.product]();
   return h(
     "div",

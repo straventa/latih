@@ -29,6 +29,12 @@ test("the control routes of docs/design.md", async () => {
   await assert.rejects(transport.command({ type: "qris", action: "pay", reference_no: "none" }), /no such payment/);
 });
 
+test("a sample payment of every product", async () => {
+  await transport.command({ type: "reset" });
+  for (const product of ["qris", "va", "debit", "transfer"]) await transport.command({ type: "sample", product });
+  assert.deepEqual((await transport.view()).payments.map((p) => p.product), ["qris", "va", "debit", "transfer"]);
+});
+
 test("a command needs JSON and no other origin", async () => {
   const url = `http://127.0.0.1:${port}/s/abc/_latih/command`;
   assert.equal((await fetch(url, { method: "POST", body: '{"type":"reset"}' })).status, 415);

@@ -21,17 +21,12 @@ test("home shows the working demo", async ({ page }) => {
   await expect(page.locator(".outcome")).toContainText("200");
 });
 
-for (const [product, action] of [["QRIS", "Pay"], ["Virtual account", "Pay"], ["E-wallet", "Approve"], ["Transfer", "Pay"]]) {
+for (const [product, action] of [["QRIS", "Pay"], ["Virtual account", "Pay"], ["E-wallet", "Approve"], ["Transfer", "Complete"]]) {
   test(`${product}: create, pay, one credit`, async ({ page }) => {
     await open(page);
     await page.getByRole("radio", { name: product }).click();
     await press(page, "Create payment");
-    if (product === "Transfer") {
-      // The transfer settles by the simulator's own action names.
-      await page.locator(".phone button.accent, .phone button").first().click();
-    } else {
-      await press(page, action);
-    }
+    await press(page, action);
     await expect(status(page)).toHaveText("Success");
     await expect(credits(page)).toHaveText("1");
     await expect(sent(page).last()).toContainText("Succeeded");
