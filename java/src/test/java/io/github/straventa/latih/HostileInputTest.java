@@ -206,4 +206,13 @@ class HostileInputTest {
         assertEquals("application/json", Reply.ack("52").headers().get("Content-Type"));
         assertThrows(IllegalArgumentException.class, () -> Reply.ack("5\""));
     }
+
+    @Test
+    void signingRefusesNoAccessToken() {
+        for (String token : Arrays.asList(null, "", "  ")) {
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> Snap.signTransaction("POST", PATH, BODY, token, SECRET, NOW));
+        }
+    }
 }

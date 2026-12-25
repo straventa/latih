@@ -126,6 +126,18 @@ final class HostileTest extends TestCase
         }
     }
 
+    public function testSigningRefusesABlankAccessToken(): void
+    {
+        foreach (['', '  '] as $token) {
+            try {
+                Signer::signTransaction('POST', '/x', '{}', 'ok-secret', $token);
+                self::fail('accepted');
+            } catch (\InvalidArgumentException $e) {
+                self::assertStringNotContainsString('ok-secret', $e->getMessage());
+            }
+        }
+    }
+
     public function testSecretsDoNotShowInDumpsOrTraces(): void
     {
         $secret = 'very-private-secret-value';

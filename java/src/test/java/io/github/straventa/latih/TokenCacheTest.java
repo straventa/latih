@@ -14,6 +14,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
@@ -134,5 +135,42 @@ class TokenCacheTest {
         assertEquals("t1", cache.get());
         cache.forget("t1");
         assertEquals("t2", cache.get());
+    }
+
+    @Test
+    void aFailedRenewalLeavesTheOldTokenUntilItEnds() throws Exception {
+        AtomicBoolean down = new AtomicBoolean();
+        TokenCache cache =
+                new TokenCache(
+                        () -> {
+                            if (down.get()) {
+                                throw new IOException("no answer");
+                            }
+                            return next();
+                        },
+                        nanos::get);
+        assertEquals("t1", cache.get());
+        down.set(true);
+        advance(845);
+        assertEquals("t1", cache.get());
+        advance(54);
+        assertEquals("t1", cache.get());
+        advance(1);
+        assertThrows(IOException.class, cache::get);
+        down.set(false);
+        assertEquals("t2", cache.get());
+    }
+
+    @Test
+    void refusesABlankTokenOrNoLifetime() {
+        Duration life = Duration.ofSeconds(900);
+        for (Token bad :
+                List.of(
+                        new Token("", life),
+                        new Token("  ", life),
+                        new Token("t", Duration.ZERO),
+                        new Token("t", life.negated()))) {
+            assertThrows(IllegalStateException.class, new TokenCache(() -> bad)::get);
+        }
     }
 }

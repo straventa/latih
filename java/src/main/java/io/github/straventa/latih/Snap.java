@@ -64,6 +64,9 @@ public final class Snap {
      * The signature headers of a transaction with an access token (HMAC-SHA512). Add {@code
      * Content-Type}, {@code X-PARTNER-ID}, {@code X-EXTERNAL-ID} and {@code CHANNEL-ID} yourself,
      * and send the same body.
+     *
+     * @throws IllegalArgumentException if the access token is null or blank, or the body ends
+     *     inside a JSON string
      */
     public static Map<String, String> signTransaction(
             String method,
@@ -72,6 +75,9 @@ public final class Snap {
             String accessToken,
             String clientSecret,
             Instant now) {
+        if (accessToken == null || accessToken.isBlank()) {
+            throw new IllegalArgumentException("there is no access token");
+        }
         String time = timestamp(now);
         String string = stringToSign(method, path, body, accessToken, time);
         Map<String, String> headers = new LinkedHashMap<>();

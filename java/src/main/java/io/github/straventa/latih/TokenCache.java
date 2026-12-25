@@ -9,7 +9,8 @@ import java.util.function.LongSupplier;
 
 /**
  * Keeps one access token and replaces it shortly before it ends. Callers that arrive while it is
- * being fetched wait for that one request. Safe to share between threads.
+ * being fetched wait for that one request. If an early renewal fails, the old token is given while
+ * it lasts. Safe to share between threads.
  */
 public final class TokenCache {
     /** How long before the end a token is replaced; at most half its lifetime. */
@@ -19,6 +20,7 @@ public final class TokenCache {
     private final LongSupplier nanos;
     private Token token;
     private long refreshAt;
+    private long expiresAt;
     private CompletableFuture<String> pending;
 
     /**
@@ -34,8 +36,9 @@ public final class TokenCache {
     }
 
     /**
-     * The token to send. If the fetch fails, everyone waiting for it gets its exception and the
-     * next call tries again.
+     * The token to send. If the fetch fails and there is no token that still lasts, everyone waiting
+     * for it gets its exception. The next call tries again. A blank token or a lifetime that is not
+     * positive counts as a failed fetch.
      */
     public String get() throws Exception {
         CompletableFuture<String> result;
@@ -77,6 +80,11 @@ public final class TokenCache {
         try {
             long asked = nanos.getAsLong();
             Token fresh = Objects.requireNonNull(fetch.call(), "the fetch gave no token");
+            if (fresh.value().isBlank()
+                    || fresh.lifetime().isZero()
+                    || fresh.lifetime().isNegative()) {
+                throw new IllegalStateException("the fetch gave a blank token or no lifetime");
+            }
             Duration early = fresh.lifetime().dividedBy(2);
             if (early.compareTo(EARLY) > 0) {
                 early = EARLY;
@@ -84,14 +92,26 @@ public final class TokenCache {
             synchronized (this) {
                 token = fresh;
                 refreshAt = asked + fresh.lifetime().minus(early).toNanos();
+                expiresAt = asked + fresh.lifetime().toNanos();
                 pending = null;
             }
             result.complete(fresh.value());
         } catch (Throwable e) {
+            String old = null;
             synchronized (this) {
                 pending = null;
+                if (e instanceof Exception && token != null && nanos.getAsLong() - expiresAt < 0) {
+                    old = token.value();
+                }
             }
-            result.completeExceptionally(e);
+            if (old == null) {
+                result.completeExceptionally(e);
+                return;
+            }
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            result.complete(old);
         }
     }
 }

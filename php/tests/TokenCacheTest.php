@@ -32,12 +32,12 @@ final class TokenCacheTest extends TestCase
         }, $this->dir . '/token');
     }
 
-    /** Moves the time to refresh into the past. */
-    private function age(): void
+    /** Moves a stored time into the past. */
+    private function age(string $time = 'refreshAt'): void
     {
         $file = $this->dir . '/token';
         $stored = json_decode(file_get_contents($file), true);
-        file_put_contents($file, json_encode(['refreshAt' => time() - 1] + $stored));
+        file_put_contents($file, json_encode([$time => time() - 1] + $stored));
     }
 
     public function testOneTokenIsKeptAndShared(): void
@@ -76,7 +76,7 @@ final class TokenCacheTest extends TestCase
 
     public function testAnAnswerWithoutATokenIsNotKept(): void
     {
-        foreach ([[], ['accessToken' => 't'], ['accessToken' => '', 'expiresIn' => 9], ['accessToken' => 't', 'expiresIn' => '0']] as $answer) {
+        foreach ([[], ['accessToken' => 't'], ['accessToken' => '', 'expiresIn' => 9], ['accessToken' => '  ', 'expiresIn' => 9], ['accessToken' => 't', 'expiresIn' => '0']] as $answer) {
             try {
                 (new TokenCache(fn () => $answer, $this->dir . '/token'))->get();
                 self::fail('accepted');
@@ -95,6 +95,18 @@ final class TokenCacheTest extends TestCase
         }
         $calls = 0;
         self::assertSame('token-1', $this->cache(900, $calls)->get());
+    }
+
+    public function testAFailedRenewalLeavesTheOldTokenUntilItEnds(): void
+    {
+        $calls = 0;
+        $this->cache(900, $calls)->get();
+        $down = new TokenCache(fn () => throw new \RuntimeException('down'), $this->dir . '/token');
+        $this->age();
+        self::assertSame('token-1', $down->get());
+        $this->age('expiresAt');
+        $this->expectExceptionMessage('down');
+        $down->get();
     }
 
     public function testManyProcessesMakeOneRequest(): void

@@ -41,6 +41,10 @@ final class Signer
         #[\SensitiveParameter] ?string $accessToken = null,
         ?string $timestamp = null,
     ): array {
+        // Null asks for the RSA form. A blank token is a mistake.
+        if ($accessToken !== null && trim($accessToken) === '') {
+            throw new \InvalidArgumentException('the access token is blank');
+        }
         $timestamp ??= Snap::timestamp();
         $string = Snap::stringToSign($method, $path, $body, $timestamp, $accessToken);
         if ($accessToken === null) {

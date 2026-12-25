@@ -86,6 +86,7 @@ Snap.signTransaction("POST", path, body, accessToken, clientSecret, Instant.now(
 Snap.signTransactionRsa("POST", path, body, yourPrivateKeyPem, Instant.now());
 
 // One token shared by all threads, replaced a minute before it ends.
+// If that fails, the old token is given while it lasts.
 TokenCache tokens = new TokenCache(() -> requestToken()); // returns new Token(value, lifetime)
 String token = tokens.get();
 tokens.forget(token); // after a 401 with case 01, then try once more

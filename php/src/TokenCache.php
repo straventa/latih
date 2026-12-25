@@ -8,6 +8,7 @@ namespace Straventa\LatihSnap;
  * Keeps one access token for every PHP process that names the same file. It is
  * replaced 60 seconds before it ends, or half way through a life shorter than
  * two minutes. A lock makes callers wait for one request and share its result.
+ * If an early renewal fails, the old token is given while it lasts.
  *
  * The file holds the token: give it a folder that only your app can read.
  */
@@ -27,7 +28,7 @@ final class TokenCache
     {
         return $this->fresh() ?? $this->locked(function (): string {
             // Another caller may have fetched one while we waited.
-            return $this->fresh() ?? $this->refresh();
+            return $this->fresh() ?? $this->renew();
         });
     }
 
@@ -48,13 +49,28 @@ final class TokenCache
         return $stored !== null && time() < $stored['refreshAt'] ? $stored['token'] : null;
     }
 
-    /** @return ?array{token: string, refreshAt: int} */
+    private function renew(): string
+    {
+        try {
+            return $this->refresh();
+        } catch (\Throwable $e) {
+            $stored = $this->stored();
+            if ($stored !== null && time() < $stored['expiresAt']) {
+                return $stored['token'];
+            }
+            throw $e;
+        }
+    }
+
+    /** @return ?array{token: string, refreshAt: int, expiresAt: int} */
     private function stored(): ?array
     {
         clearstatcache(true, $this->file);
         $stored = is_file($this->file) ? json_decode((string) @file_get_contents($this->file), true) : null;
 
-        return is_string($stored['token'] ?? null) && is_int($stored['refreshAt'] ?? null) ? $stored : null;
+        return is_string($stored['token'] ?? null)
+            && is_int($stored['refreshAt'] ?? null)
+            && is_int($stored['expiresAt'] ?? null) ? $stored : null;
     }
 
     private function refresh(): string
@@ -63,7 +79,7 @@ final class TokenCache
         $answer = ($this->fetch)();
         $token = $answer['accessToken'] ?? null;
         $life = filter_var($answer['expiresIn'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-        if (!is_string($token) || $token === '' || $life === false) {
+        if (!is_string($token) || trim($token) === '' || $life === false) {
             throw new \UnexpectedValueException('the token answer has no accessToken or expiresIn');
         }
         $refreshAt = $sent + $life - min(self::EARLY_SECONDS, intdiv($life, 2));
@@ -73,7 +89,7 @@ final class TokenCache
         $part = tempnam(dirname($this->file), 'token');
         if (
             $part === false
-            || file_put_contents($part, json_encode(['token' => $token, 'refreshAt' => $refreshAt])) === false
+            || file_put_contents($part, json_encode(['token' => $token, 'refreshAt' => $refreshAt, 'expiresAt' => $sent + $life])) === false
             || !rename($part, $this->file)
         ) {
             throw new \RuntimeException('cannot write the token file');

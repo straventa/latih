@@ -106,6 +106,7 @@ $headers = Signer::signTransaction('POST', $path, $body, $clientSecret, $accessT
 $headers = Signer::signTransaction('POST', $path, $body, $privateKeyPem);              // RSA
 
 // One token for all PHP processes that name this file. Refreshed early.
+// If that fails, the old token is given while it lasts.
 $tokens = new TokenCache(
     fn (): array => askForToken(),            // your HTTP call: the decoded answer
     '/var/lib/myapp/snap-token',              // a folder only your app can read
