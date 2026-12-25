@@ -267,10 +267,12 @@ export class Session extends DurableObject<Env> {
       if (address.includes("?")) return errorReply(400, "the callback address must have no query");
       url = checked;
     }
-    live.stored.target = url?.href ?? null;
+    const target = url?.href ?? null;
     live.sandbox.setConfig(
-      JSON.stringify({ callback_base_url: live.stored.target, allowed_callback_hosts: url ? [url.hostname] : [] }),
+      JSON.stringify({ callback_base_url: target, allowed_callback_hosts: url ? [url.hostname] : [] }),
     );
+    // Only after the simulator accepted it.
+    live.stored.target = target;
     return json(
       200,
       JSON.stringify({
