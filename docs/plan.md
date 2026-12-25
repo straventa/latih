@@ -4,8 +4,9 @@ Written 2026-12-25. The rest of this page is the plan. What exists is below.
 
 ## Status
 
-- **In this repository:** `latih init`, `check`, `explain` and `up` with its pages, the four payment types, RSA and HMAC, all 14 scenarios, the public site and hosted sandbox as code, and libraries in Rust, Node, Go, Java and PHP.
-- **Not done:** nothing is published, released or deployed, and the repository is not public. No security review. No `npx latih`, no Laravel example app, no mirror repository for PHP and no provider profiles (M8). The demand check has not started.
+- **In this repository:** `latih init`, `check`, `explain` and `up` with its pages, the four payment types, RSA and HMAC, all 14 scenarios, the hosted sandbox as code, and libraries in Rust, Node, Go, Java and PHP.
+- **Online:** the public site, https://straventa.github.io/latih/
+- **Not done:** no package is released, and the hosted sandbox is not deployed. No outside security review. No `npx latih`, no Laravel example app, no mirror repository for PHP and no provider profiles (M8). The demand check has not started.
 
 ## The product in one line
 

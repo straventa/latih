@@ -2,6 +2,8 @@
 
 Practise Indonesian payments before going live: dynamic QRIS, virtual accounts, e-wallet and transfers, including the callbacks that go wrong. It needs no bank account.
 
+Try it in your browser: **https://straventa.github.io/latih/**
+
 **TEST - NOT A PAYMENT. No money moves. Unofficial, not related to ASPI or any bank.** Early work.
 
 | Command | Does |
