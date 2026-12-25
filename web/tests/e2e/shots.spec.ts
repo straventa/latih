@@ -37,6 +37,8 @@ for (const width of [1440, 390]) {
         }, [theme, language]);
         // The browser logs each refusal.
         if (name.endsWith("-refused")) page.removeAllListeners("console");
+        // Other pictures leave payments behind in the shared stand-in.
+        if (name === "local-empty") await page.request.post(`${LOCAL}_latih/command`, { data: { type: "reset" } });
         await page.goto(url);
         for (const step of steps) {
           const control = page.locator(`[data-k="${step}"]`);
