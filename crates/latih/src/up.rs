@@ -13,7 +13,7 @@ use tokio::net::TcpListener;
 
 const TOKEN_ENV: &str = "LATIH_TOKEN";
 /// Deliveries of a demo-only run are never sent, so this is never called.
-const DEMO_URL: &str = "http://demo.invalid";
+pub const DEMO_URL: &str = "http://demo.invalid";
 
 pub const HELP: &str = "\
 Routes:
@@ -24,6 +24,10 @@ Routes:
   POST /_latih/demo     let the built-in demo app create something, for example
                         {\"type\":\"create_qris\",\"amount\":\"10000.00\"}
   GET  /_latih/keys     the values your app needs
+  POST /_latih/signing  how callbacks are signed, for example
+                        {\"signing\":\"hmac\"}
+  POST /_latih/target   where callbacks go, for example
+                        {\"url\":\"http://127.0.0.1:3000\"}, or null
 
 Latih listens on 127.0.0.1. Any other --bind address needs a token of at least
 16 characters in the environment variable LATIH_TOKEN, which the /_latih routes
@@ -117,8 +121,6 @@ pub async fn provider(
         "client_id": config.client_id,
         "client_secret": config.client_secret,
         "provider_public_key": project.secret(project::PROVIDER_PUBLIC)?,
-        "callback_signing": config.callback_signing,
-        "callback_url": callback_url,
         "base_url": url,
     });
     if let Some(demo) = &demo {
@@ -133,6 +135,7 @@ pub async fn provider(
         sandbox: Mutex::new(sandbox),
         demo: demo.map(Mutex::new),
         keys,
+        callback_url: Mutex::new(callback_url),
         hosts: hosts(address, &url),
         token,
     });
@@ -153,7 +156,9 @@ fn about_demo_order(demo: &DemoApp, delivery: &Delivery) -> bool {
     })
 }
 
-async fn deliver(shared: Arc<Shared>, client: Client, delivery: Delivery, demo_only: bool) {
+async fn deliver(shared: Arc<Shared>, client: Client, delivery: Delivery) {
+    // Without an address of the developer's app, the demo app answers all.
+    let demo_only = lock(&shared.callback_url).is_empty();
     let demo_answer = shared.demo.as_ref().and_then(|demo| {
         let mut demo = lock(demo);
         (demo_only || about_demo_order(&demo, &delivery)).then(|| demo.answer(&delivery, now()))
@@ -184,13 +189,13 @@ async fn deliver(shared: Arc<Shared>, client: Client, delivery: Delivery, demo_o
 }
 
 /// Sends what is due, for as long as the program runs.
-async fn deliveries(shared: Arc<Shared>, client: Client, demo_only: bool) {
+async fn deliveries(shared: Arc<Shared>, client: Client) {
     let mut tick = tokio::time::interval(Duration::from_millis(100));
     loop {
         tick.tick().await;
         let due = lock(&shared.sandbox).take_due(now());
         for delivery in due {
-            let call = deliver(shared.clone(), client.clone(), delivery, demo_only);
+            let call = deliver(shared.clone(), client.clone(), delivery);
             tokio::spawn(call);
         }
     }
@@ -223,9 +228,8 @@ pub async fn run(args: Args) -> Result<(), String> {
         &args.allow_target,
     )
     .await?;
-    let demo_only = project.settings.app_url.is_none();
     let client = Client::new(args.allow_target);
-    tokio::spawn(deliveries(provider.shared.clone(), client, demo_only));
+    tokio::spawn(deliveries(provider.shared.clone(), client));
     println!("Latih listens on {}", provider.url);
     println!("TEST - NOT A PAYMENT. No money moves. Press Ctrl-C to stop.");
     let serve = axum::serve(provider.listener, server::router(provider.shared));

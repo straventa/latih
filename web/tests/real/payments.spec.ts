@@ -118,6 +118,13 @@ test("the hosted sandbox under wrangler dev", async ({ page }) => {
   const wrangler = join(repo, "worker/node_modules/.bin/wrangler");
   await start(wrangler, args, join(repo, "worker"), { WRANGLER_SEND_METRICS: "false" }, `${worker}/`);
 
+  // The way in: a wrong session leads to the start page, and its button to one.
+  await page.goto(`${worker}/s/${"0".repeat(32)}/`);
+  await expect(page.getByRole("heading", { name: "This sandbox is not here" })).toBeVisible();
+  await page.getByRole("button", { name: "Start a sandbox" }).click();
+  await expect(page).toHaveURL(/\/s\/[0-9a-f]{32}\/$/);
+  await expect(page.locator('[data-k="create"]')).toBeVisible();
+
   const session = await json<{ base_url: string }>(`${worker}/api/sessions`, {});
   const keys = await json<Record<string, string>>(`${session.base_url}/_latih/keys`);
   mkdirSync(join(dir, ".latih"));

@@ -1,5 +1,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CHECKS_PER_MINUTE } from "../src/host";
+import { CALLBACKS_PER_DAY } from "../src/session";
 import { checkTarget } from "../src/target";
 import { APP, bindings, Client, ORIGIN, post, receivingApp, stubOf, withApp } from "./helpers";
 
@@ -180,5 +182,76 @@ describe("the off switch", () => {
     const view = await client.settled();
     expect(view.callbacks[0]).toMatchObject({ outcome: "failed", answer: "callbacks are switched off" });
     expect(app.calls).toEqual([]);
+  });
+});
+
+describe("limits against flooding", () => {
+  function oneMinute() {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Math.floor(Date.now() / 60_000) * 60_000);
+  }
+
+  it("on the callbacks of a session in its day", async () => {
+    const { app, client } = await withApp();
+    const reference = await client.createQr();
+    await runInDurableObject(stubOf(client.session.id), (instance) => {
+      (instance as unknown as { live: { stored: { sent: number } } }).live.stored.sent = CALLBACKS_PER_DAY - 1;
+    });
+    await client.pay(reference);
+    await client.settled();
+    await client.command({ type: "qris", action: "notify", reference_no: reference });
+    const view = await client.settled(2);
+    expect(app.callbacks()).toHaveLength(1);
+    expect(view.callbacks[1]).toMatchObject({ outcome: "failed" });
+    expect(view.callbacks[1].answer).toContain("in a day");
+  });
+
+  it("on the ownership checks of one host, across sessions", async () => {
+    const app = receivingApp();
+    const host = "https://flooded.example";
+    const clients = [await Client.start(), await Client.start(), await Client.start()];
+    for (const client of clients) await client.setTarget(host);
+    oneMinute();
+    const check = async (client: Client) =>
+      (await post(`${client.session.base_url}/_latih/check`, {})).json<{ owned: boolean; reason: string }>();
+    for (let i = 0; i < CHECKS_PER_MINUTE; i++) await check(clients[i % 2]);
+    expect(app.challenges()).toHaveLength(CHECKS_PER_MINUTE);
+    // A third session is refused too, for a check and for a callback.
+    expect((await check(clients[2])).reason).toContain("too many ownership checks");
+    await clients[2].pay(await clients[2].createQr());
+    expect((await clients[2].settled()).callbacks[0].answer).toContain("too many ownership checks");
+    expect(app.calls).toHaveLength(CHECKS_PER_MINUTE);
+    vi.setSystemTime(Date.now() + 60_000);
+    expect((await check(clients[2])).reason).toContain("latih-challenge");
+  });
+});
+
+describe("check now and the signing", () => {
+  it("says whether the code is there, whatever an earlier check found", async () => {
+    const app = receivingApp();
+    const client = await Client.start();
+    const check = async () => (await post(`${client.session.base_url}/_latih/check`, {})).json();
+    expect(await check()).toEqual({ owned: false, reason: "no callback address is set" });
+    await client.setTarget("https://check.example");
+    expect(await check()).toMatchObject({ owned: false });
+    app.code = client.session.challenge_code;
+    expect(await check()).toEqual({ owned: true, reason: null });
+    bindings.CALLBACKS_ENABLED = "false";
+    expect(await check()).toEqual({ owned: false, reason: "callbacks are switched off" });
+  });
+
+  it("signs callbacks with HMAC when asked", async () => {
+    const { app, client } = await withApp();
+    const url = `${client.session.base_url}/_latih/signing`;
+    expect((await post(url, { signing: "md5" })).status).toBe(400);
+    expect((await post(url, { signing: "hmac" })).status).toBe(200);
+    app.answer = ({ url }) =>
+      url.pathname.endsWith("/access-token/b2b")
+        ? Response.json({ responseCode: "2007300", accessToken: "app-token", tokenType: "Bearer", expiresIn: "900" })
+        : Response.json({ responseCode: "2005200" });
+    await client.pay(await client.createQr());
+    await client.settled(2);
+    const sent = app.callbacks().at(-1)!;
+    expect(new Headers(sent.init.headers).get("Authorization")).toBe("Bearer app-token");
   });
 });

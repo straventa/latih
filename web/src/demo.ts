@@ -1,19 +1,15 @@
 /** The public site: the simulator and a demo shop, both in this page. */
 import { snapAmount } from "./format.ts";
 import type { Transport } from "./transport.ts";
-import type { Command, Order, Outcome, Product, View } from "./types.ts";
+import type { Command, Order, Outcome, Product, Signing, View } from "./types.ts";
 import { loadWasm } from "./wasm.ts";
 import { DemoApp, Sandbox } from "./wasm/latih_wasm.js";
-
-export type Signing = "rsa" | "hmac";
 
 export interface Demo extends Transport {
   create(product: Product, amount: string): Promise<string | null>;
   orders(): Order[];
   setBuggy(buggy: boolean): void;
-  setSigning(signing: Signing): void;
   readonly buggy: boolean;
-  readonly signing: Signing;
 }
 
 /** The demo shop is in this page; this is where curl copies would be sent. */
@@ -60,7 +56,6 @@ export async function demo(publicUrl: string): Promise<Demo> {
     }),
   );
   let buggy = false;
-  let signing: Signing = "rsa";
 
   /** Sends what is due to the shop and gives its answers back. */
   function deliver(): void {
@@ -102,16 +97,12 @@ export async function demo(publicUrl: string): Promise<Demo> {
       buggy = next;
       shop.setBuggy(next);
     },
-    setSigning(next) {
-      signing = next;
+    async setSigning(next: Signing) {
       sandbox.setConfig(JSON.stringify({ callback_signing: next }));
       shop.setSigning(next);
     },
     get buggy() {
       return buggy;
-    },
-    get signing() {
-      return signing;
     },
   };
 }

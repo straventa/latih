@@ -6,8 +6,10 @@
   "main": "local/index.ts",
   "compatibility_date": "2026-12-01",
   "vars": { "CALLBACKS_ENABLED": "true" },
-  "durable_objects": { "bindings": [{ "name": "SESSIONS", "class_name": "Session" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Session"] }],
+  "durable_objects": {
+    "bindings": [{ "name": "SESSIONS", "class_name": "Session" }, { "name": "HOSTS", "class_name": "Host" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Session", "Host"] }],
   "ratelimits": [
     { "name": "NEW_SESSIONS", "namespace_id": "8520", "simple": { "limit": 5, "period": 60 } }
   ],

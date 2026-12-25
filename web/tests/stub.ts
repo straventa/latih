@@ -51,7 +51,7 @@ function simulator(publicUrl: string) {
       sandbox.delivered(delivery.id, answer.status, Buffer.from(answer.body), Date.now());
     }
   }
-  return { sandbox, deliver };
+  return { sandbox, deliver, setSigning: (signing: string) => app.setSigning(signing) };
 }
 
 export function stub(dist: string, port: number, prefix: string, kind: Kind): Server {
@@ -72,8 +72,11 @@ export function stub(dist: string, port: number, prefix: string, kind: Kind): Se
   const json = (response: ServerResponse, status: number, body: unknown) =>
     send(response, status, "application/json", typeof body === "string" ? body : JSON.stringify(body));
 
+  let callbackUrl = kind === "local" ? APP : "";
+  let signing = "rsa";
+
   function control(request: IncomingMessage, response: ServerResponse, name: string, body: Buffer): void {
-    const { sandbox, deliver } = made!;
+    const { sandbox, deliver, setSigning } = made!;
     const origin = request.headers.origin;
     if (origin && origin !== own) return json(response, 403, { error: "another origin" });
     if (request.method === "GET" && name === "view") {
@@ -86,7 +89,8 @@ export function stub(dist: string, port: number, prefix: string, kind: Kind): Se
         client_secret: CLIENT_SECRET,
         private_key: key("rsa-private"),
         provider_public_key: key("rsa-next-public"),
-        callback_url: APP,
+        callback_url: callbackUrl,
+        callback_signing: signing,
         ...(kind === "hosted" ? { challenge_code: "latih-challenge-code", session_ends_at: "2026-12-26T10:00:00+07:00" } : {}),
       });
     }
@@ -99,6 +103,25 @@ export function stub(dist: string, port: number, prefix: string, kind: Kind): Se
       } catch (error) {
         return json(response, 400, { error: (error as Error).message });
       }
+    }
+    if (request.method === "POST" && name === "signing") {
+      signing = (JSON.parse(body.toString("utf8")) as { signing: string }).signing;
+      sandbox.setConfig(JSON.stringify({ callback_signing: signing }));
+      setSigning(signing);
+      return json(response, 200, { callback_signing: signing });
+    }
+    // The real rules are tested with the Worker and with `latih up`.
+    if (request.method === "POST" && name === "target") {
+      const { url } = JSON.parse(body.toString("utf8")) as { url: string | null };
+      if (url !== null && !url.startsWith(kind === "hosted" ? "https://" : "http://")) {
+        return json(response, 400, { error: `the address must be a plain ${kind === "hosted" ? "https" : "http"} URL` });
+      }
+      callbackUrl = url ?? "";
+      return json(response, 200, { url });
+    }
+    if (request.method === "POST" && name === "check" && kind === "hosted") {
+      const reason = "the host does not show the session's code at /.well-known/latih-challenge";
+      return json(response, 200, { owned: false, reason: callbackUrl ? reason : "no callback address is set" });
     }
     return json(response, 404, { error: "no such route" });
   }
@@ -122,6 +145,11 @@ export function stub(dist: string, port: number, prefix: string, kind: Kind): Se
     request.on("data", (chunk: Buffer) => chunks.push(chunk));
     request.on("end", () => {
       const url = request.url ?? "/";
+      // The hosted sandbox also has its start page at `/`.
+      if (kind === "hosted" && !url.startsWith(prefix)) {
+        if (request.method === "POST" && url === "/api/sessions") return json(response, 201, { page_url: `${root}/` });
+        return file(response, url.split(/[?#]/)[0].slice(1));
+      }
       if (!url.startsWith(prefix)) return send(response, 404, "text/plain", "not found");
       const rest = url.slice(prefix.length);
       const path = rest.split(/[?#]/)[0];

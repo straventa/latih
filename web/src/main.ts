@@ -13,6 +13,7 @@ import { connect } from "./screens/connect.ts";
 import { home } from "./screens/home.ts";
 import { pay } from "./screens/pay.ts";
 import { practise } from "./screens/practise.ts";
+import { start } from "./screens/start.ts";
 import { httpTransport, type Transport } from "./transport.ts";
 import { h, icon, segmented } from "./ui.ts";
 import { loadWasm } from "./wasm.ts";
@@ -20,6 +21,9 @@ import { loadWasm } from "./wasm.ts";
 /** `site`, `local` or `hosted`: see docs/design.md. */
 const SITE = import.meta.env.MODE === "site";
 const root = rootOf(location.pathname);
+const HOSTED = import.meta.env.MODE === "hosted";
+/** The hosted sandbox outside a session: the start page. */
+const OUTSIDE = HOSTED && !/\/s\/[^/]+\/$/.test(root);
 
 let demo: Promise<Demo> | null = null;
 let http: Transport | null = null;
@@ -32,16 +36,18 @@ const app: App = {
     if (SITE) return app.demo()!;
     // The request log computes each string to sign with the wasm module.
     await loadWasm();
-    return (http ??= httpTransport(root));
+    return (http ??= httpTransport(root, HOSTED ? () => location.replace("/?ended") : undefined));
   },
 };
 
-const SCREENS: Record<string, [Key, Screen]> = {
-  ...(SITE ? { home: ["home", home] as [Key, Screen] } : {}),
-  practise: ["practise", practise],
-  ...(SITE ? {} : { connect: ["connect", connect] as [Key, Screen] }),
-  check: ["checker", check],
-};
+const SCREENS: Record<string, [Key, Screen]> = OUTSIDE
+  ? { start: ["start", start], check: ["checker", check] }
+  : {
+      ...(SITE ? { home: ["home", home] as [Key, Screen] } : {}),
+      practise: ["practise", practise],
+      ...(SITE ? {} : { connect: ["connect", connect] as [Key, Screen] }),
+      check: ["checker", check],
+    };
 
 const theme = () => document.documentElement.dataset.theme === "dark";
 document.documentElement.dataset.theme =
@@ -66,14 +72,18 @@ function header(current: string): HTMLElement {
         document.documentElement.dataset.theme = theme() ? "light" : "dark";
         localStorage.setItem("theme", document.documentElement.dataset.theme);
         dark.setAttribute("aria-pressed", String(theme()));
+        dark.replaceChildren(icon(theme() ? "sun" : "moon"));
       },
       attrs: { "aria-label": t("darkTheme"), "aria-pressed": String(theme()), "data-k": "theme" },
     },
-    icon("moon"),
+    // The icon of the theme the button switches to.
+    icon(theme() ? "sun" : "moon"),
   );
   return h(
     "header",
     {},
+    // As wide as the content below.
+    h("div", { className: "bar" },
     h("a", { className: "brand", href: `${root}#/`, attrs: { "data-app": "" } },
       h("img", { className: "on-light", src: logo, alt: "Latih" }),
       h("img", { className: "on-dark", src: logoDark, alt: "Latih" })),
@@ -85,7 +95,7 @@ function header(current: string): HTMLElement {
         render();
         document.querySelector<HTMLElement>(`[data-k="language-${value}"]`)?.focus();
       }),
-      dark),
+      dark)),
   );
 }
 
@@ -102,8 +112,9 @@ function render(): void {
   } }, t("skip"));
   document.getElementById("app")!.replaceChildren(
     skip,
-    h("p", { className: "banner" }, t("banner")),
     header(current),
+    // After the header, so that it never lies over it while scrolling.
+    h("p", { className: "banner" }, t("banner")),
     main,
     h("footer", {}, h("p", {}, t("unofficial")), h("p", {}, t("licence"))),
   );

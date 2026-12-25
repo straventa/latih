@@ -2,7 +2,7 @@
 //! secret or an access token.
 
 use crate::core::{Core, TOKEN_PREFIX};
-use crate::{time, Command, Delivery, DeliveryId, Fault, Millis, NextReply, Product};
+use crate::{time, Command, Delivery, DeliveryId, Fault, Millis, NextReply, Product, Signing};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -127,6 +127,8 @@ pub struct View {
     pub requests: Vec<RequestEntry>,
     pub callbacks: Vec<CallbackEntry>,
     pub waiting_callbacks: usize,
+    /// How calls to the app are signed now.
+    pub callback_signing: Signing,
 }
 
 impl Core {
@@ -262,6 +264,7 @@ pub(crate) fn build(core: &Core, mut payments: Vec<PaymentView>, now: Millis) ->
         core.scrub_json(&mut payment.details);
     }
     View {
+        callback_signing: core.config.callback_signing,
         now: time::format(now),
         offset_seconds: core.offset / 1000,
         next_reply: core.next_reply,

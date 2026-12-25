@@ -19,6 +19,8 @@ test("home shows the working demo", async ({ page }) => {
   await press(page, "Pay");
   await expect(page.locator(".outcome")).toContainText("Times credited: 1");
   await expect(page.locator(".outcome")).toContainText("200");
+  await expect(page.locator(".outcome")).toContainText("Success");
+  await expect(page.locator(".outcome")).toContainText("X-SIGNATURE");
 });
 
 for (const [product, action] of [["QRIS", "Pay"], ["Virtual account", "Pay"], ["E-wallet", "Approve"], ["Transfer", "Complete"]]) {

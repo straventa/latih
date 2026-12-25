@@ -12,7 +12,11 @@ The simulator as a Cloudflare Worker. Each session is one Durable Object with it
 | `GET <base_url>/_latih/view` | payments, requests and callbacks |
 | `POST <base_url>/_latih/command` | one command, as JSON |
 | `POST <base_url>/_latih/demo` | one action of the demo app, as JSON |
-| `POST <base_url>/_latih/target` | `{"url":"https://your.app/path"}` sets the callback address, `null` removes it |
+| `POST <base_url>/_latih/signing` | `{"signing":"rsa"}` or `"hmac"`: how callbacks are signed |
+| `POST <base_url>/_latih/target` | `{"url":"https://your.app/path"}` sets the callback address, `{"url":null}` removes it |
+| `POST <base_url>/_latih/check` | asks your host for the challenge now and returns `{"owned", "reason"}` |
+
+In a browser, `/` has a page with a button that makes a session. The session's Connect screen has a form for the callback address.
 
 The address of a session is its only protection. Keep it to yourself.
 
@@ -26,11 +30,12 @@ A callback address must be `https` on port 443 with a public DNS name. IP addres
 |---|---|
 | New sessions for each visitor address (IPv6: each /64) | 5 a minute. Cloudflare counts [approximately, in each location](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) |
 | Requests to one session | 300 a minute, of which 120 SNAP requests and 120 commands |
-| Callbacks of one session | 60 a minute |
+| Callbacks of one session | 60 a minute, and 500 in its day, token requests included |
+| Ownership checks of one host, by all sessions together | 20 a minute |
 | Request body | 64 KB |
 | Stored entries | `Limits::hosted()` of the simulator |
 
-There is no limit for each day beyond these.
+There is no other limit for each day. The limit on checks is for one host name, so names under one domain are counted apart.
 
 ## Run it on your computer
 

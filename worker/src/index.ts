@@ -5,6 +5,7 @@ import { randomHex, readStart } from "./bytes";
 import type { Env } from "./env";
 import { errorReply, type Reply } from "./session";
 
+export { Host } from "./host";
 export { Session } from "./session";
 
 /** The same as `max_body` of the simulator's hosted limits. */
@@ -72,8 +73,12 @@ async function route(request: Request, env: Env): Promise<Response> {
     return reads ? file(env, url, url.pathname) : notFound();
   }
 
+  // A person who opens a wrong or ended session is sent to the start page, which
+  // does not say which of the two it was. Programs get the same 404 for both.
+  const opens = request.method === "GET" && (request.headers.get("Accept") ?? "").includes("text/html");
+  const gone = () => (opens ? new Response(null, { status: 303, headers: { Location: "/?ended" } }) : notFound());
   const [, id, rest] = /^\/s\/([0-9a-f]{32})(\/.*)?$/.exec(url.pathname) ?? [];
-  if (!id) return notFound();
+  if (!id) return gone();
   const body = await readStart(request.body, MAX_BODY + 1);
   if (body.length > MAX_BODY) return written(errorReply(413, "the body is too large"));
   // Headers that Cloudflare adds hold the visitor's address.
@@ -84,7 +89,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     headers,
     body,
   });
-  if (reply === null) return notFound();
+  if (reply === null) return gone();
   if (reply === "page") {
     // Relative addresses in the page need the slash.
     if (!rest) return new Response(null, { status: 308, headers: { Location: `${url.pathname}/` } });

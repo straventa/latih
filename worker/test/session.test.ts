@@ -197,3 +197,20 @@ describe("limits", () => {
     expect(bindings.CALLBACKS_ENABLED).toBe("true");
   });
 });
+
+describe("a person who opens a session that is not there", () => {
+  const browser = { headers: { Accept: "text/html,*/*" } };
+
+  it("is sent to the start page, for a wrong ID and an ended one alike", async () => {
+    const client = await Client.start();
+    const wrong = await reply(`${WRONG}/`, browser);
+    expect(wrong.status).toBe(303);
+    expect(new Headers(wrong.headers).get("Location")).toBe("/?ended");
+    expect(await reply(`${ORIGIN}/s/short/`, browser)).toEqual(wrong);
+    expect((await reply(`${client.session.base_url}/`, browser)).status).toBe(200);
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
+    expect(await reply(`${client.session.base_url}/`, browser)).toEqual(wrong);
+  });
+});

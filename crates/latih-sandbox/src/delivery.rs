@@ -135,7 +135,6 @@ pub(crate) enum Accept {
     /// These response codes, each with the HTTP status of its first 3 digits.
     Codes(Vec<String>),
     /// Any HTTP 200, for the transfer notice.
-    #[allow(dead_code)] // for the transfer module
     AnyOk,
 }
 

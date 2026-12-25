@@ -48,6 +48,7 @@ impl Sandbox {
 
 - `Sandbox` can be saved and loaded with serde. The hosted sandbox stores it that way.
 - `set_config` is not a `Command`, so a screen cannot set keys by accident. It drops the app's access token.
+- `Command::Sample { product }` makes a payment of 25,000 rupiah without an app calling Latih. The screens of `latih up` and the hosted sandbox use it.
 - `Config` holds the keys, a 32-byte seed, the callback address, the hosts an app may name as a callback address, the status of an accepted transfer and the limits. Tokens and references come from HMAC(seed, counter): repeatable in a test, impossible to guess from outside.
 - The simulated clock is `now` plus an offset. `Command::AdvanceClock` changes the offset, up to 10 years.
 - The real clock, not the simulated one, is used for what involves a real party: the timestamp of the token request to the app, the 60 seconds a call may stay unanswered, and the limits for each minute.
@@ -58,6 +59,26 @@ impl Sandbox {
 - `Limits::hosted()` keeps a full saved state under 2 MB, the most a Durable Object holds in one value. The default limits are for one computer and have no such bound. A test checks the hosted bound, and a new product must stay inside it.
 
 Each product is one module with its own routes, states and commands. The rules that products with payments share (duplicate references, lookup by original ID, expiry, cancel and refunds) are in one module. Token handling, signature checks, `X-EXTERNAL-ID` rules, the request log and callback retries are written once and shared.
+
+## The demo app
+
+`DemoApp`, in `latih-sandbox`, is a small and correct merchant app: the other side of the simulator, also without input or output.
+
+```rust
+impl DemoApp {
+    pub fn new(config: DemoConfig) -> Result<DemoApp, ConfigError>;
+    /// Creates or queries something at the provider, as an app would.
+    pub fn perform(&mut self, sandbox: &mut Sandbox, action: &DemoAction, now: Millis) -> Response;
+    /// Answers a call from the provider: checks it, then credits the order.
+    pub fn answer(&mut self, delivery: &Delivery, now: Millis) -> DeliveryResult;
+    pub fn orders(&self) -> &VecDeque<DemoOrder>;
+    pub fn set_signing(&mut self, signing: Signing);
+    /// Skips the signature check and credits every notice, on purpose.
+    pub fn set_buggy(&mut self, buggy: bool);
+}
+```
+
+`DemoConfig` holds `client_id`, `client_secret`, the app's `private_key`, `provider_public_key` and `callback_signing`. The public site uses it as its shop. `latih up` uses it to answer callbacks when no app address is set, and for the orders it made.
 
 ## Products
 
@@ -70,15 +91,27 @@ The exact routes, fields and codes, with their public sources, are in [contracts
 
 ## The control API
 
-The screens and the command line use the same routes, under `/_latih`:
+The screens and the command line use the same routes, under `/_latih`. The hosted sandbox has them under `/s/<id>/_latih`.
 
-| Route | Does |
-|---|---|
-| `GET /_latih/view` | returns `View` as JSON |
-| `POST /_latih/command` | runs one `Command`, given as JSON |
-| `GET /_latih/keys` | returns the values the app needs, on request |
+| Route | Body | Answer | In |
+|---|---|---|---|
+| `GET /_latih/view` | | `View` | both |
+| `POST /_latih/command` | one `Command`, such as `{"type":"sample","product":"qris"}` | `{"reference_no", "data"}` | both |
+| `POST /_latih/demo` | one `DemoAction`, such as `{"type":"create_qris","amount":"10000.00"}` | `{"status", "body"}` of the provider's reply; `body` is text | both |
+| `GET /_latih/keys` | | the values below | both |
+| `POST /_latih/signing` | `{"signing":"rsa"}` or `"hmac"` | `{"callback_signing"}` | both |
+| `POST /_latih/target` | `{"url":"..."}`, or `{"url":null}` to remove it | `{"url"}`; the hosted sandbox adds `challenge_url` and `challenge_code` | both |
+| `POST /_latih/check` | `{}` | `{"owned", "reason"}`; `reason` is `null` when owned | hosted |
 
-The web code calls one `Transport` interface with two forms: the wasm module in the page, or these routes. No screen knows which one it has.
+`View` holds `now`, `offset_seconds`, `next_reply`, `payments`, `requests`, `callbacks`, `waiting_callbacks` and `callback_signing`.
+
+The keys are `client_id`, `client_secret`, `private_key` (the app's), `provider_public_key`, `callback_url`, `callback_signing` and `base_url`. `callback_url` is empty in `latih up` and `null` in the hosted sandbox when no address is set. The hosted sandbox adds `challenge_code` and `session_ends_at`. `latih up` leaves `private_key` out when the app uses its own key, and then `demo` answers 409.
+
+A refusal has a status of 400 or more and `{"error": "..."}`.
+
+The signing route changes the simulator and the demo app together, so RSA or HMAC is chosen in the same way on the local and hosted builds. The public site does the same inside the page.
+
+The web code calls one `Transport` interface with two forms: the wasm module in the page, or these routes. The Connect screen, which only the last two have, also calls `target` and `check`.
 
 ## Rules for the local simulator
 
@@ -86,16 +119,18 @@ The web code calls one `Transport` interface with two forms: the wasm module in 
 - Every route checks `Host`, which stops DNS rebinding.
 - A request with an `Origin` other than its own page is refused, and no CORS header is ever sent.
 - Commands need `Content-Type: application/json`, so another website's form cannot send one.
-- Callbacks go to loopback addresses unless `--allow-target` names another host. The same list of hosts decides which address an app may give for one payment.
+- Callbacks go to loopback addresses unless `--allow-target` names another host. The same list of hosts decides which address an app may give for one payment, and which one `POST /_latih/target` accepts. That address must be `http` without a user name or query, and never a metadata or link-local address.
 
 ## Rules for the hosted sandbox
 
 The hosted sandbox sends requests to addresses that strangers type in. It is built so that it cannot be used against anyone else.
 
+- **Start page:** `/` says what a session is, its life and its limits, and has one button that makes one (`POST /api/sessions`). A browser that opens a wrong or ended session is sent there, and is not told which of the two it was.
 - **Session:** an unguessable ID, no account, deleted after 24 hours. Its API address is `/s/<id>`. The signed path does not include that prefix.
-- **Proof of ownership:** before the first callback, Latih reads `/.well-known/latih-challenge` on the target and expects the session's code. It is checked again each hour.
+- **Proof of ownership:** before the first callback, Latih reads `/.well-known/latih-challenge` on the target and expects the session's code. It is checked again each hour, and when the developer presses "Check now".
 - **Targets:** HTTPS on port 443, a public host name, no IP address, no redirect, and never the sandbox itself.
-- **Limits:** on sessions for each visitor, requests and callbacks for each session, body size, waiting time and stored entries.
+- **Limits:** on sessions for each visitor, requests and callbacks for each session, body size, waiting time and stored entries. A session sends 500 callbacks at most in its day.
+- **One host, many sessions:** all sessions together ask one host for its challenge 20 times a minute at most. A Durable Object for each host name counts this and forgets it after the minute. Callbacks go only to a host that showed the session's code. Names under one domain are counted apart.
 - **Answers from the app:** only the status and the first 2 KB of a JSON body are kept.
 - **Off switch:** one setting stops all callbacks.
 

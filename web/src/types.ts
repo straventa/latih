@@ -2,6 +2,8 @@
 
 export type Product = "qris" | "va" | "debit" | "transfer";
 
+export type Signing = "rsa" | "hmac";
+
 export type Command = { type: string; [field: string]: unknown };
 
 export type Payment = {
@@ -56,6 +58,7 @@ export type View = {
   requests: RequestEntry[];
   callbacks: CallbackEntry[];
   waiting_callbacks: number;
+  callback_signing: Signing;
 };
 
 export type Outcome = { reference_no: string | null; data: unknown };

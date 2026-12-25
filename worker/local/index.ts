@@ -10,4 +10,5 @@ export class Session extends HostedSession {
   }
 }
 
+export { Host } from "../src/host";
 export default worker;

@@ -59,6 +59,13 @@ fn never(ip: IpAddr) -> bool {
     }
 }
 
+/// Whether `host` is written as an address that is never called.
+pub fn never_name(host: &str) -> bool {
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    host.parse::<IpAddr>()
+        .is_ok_and(|ip| never(ip.to_canonical()))
+}
+
 #[derive(Clone, Default)]
 pub struct Client {
     /// Hosts that may be other than loopback, from `--allow-target`.

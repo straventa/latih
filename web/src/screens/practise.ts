@@ -6,7 +6,7 @@ import { live, type Live } from "../live.ts";
 import { faultKey, timeline } from "../log.ts";
 import { facts, PAYS, phone, statusPill, type PhoneState } from "../phone.ts";
 import { tokenForm } from "../token.ts";
-import type { Command, Payment, Product, View } from "../types.ts";
+import type { Command, Payment, Product, Signing, View } from "../types.ts";
 import { alertBox, button, field, h, icon, redraw, segmented, select, type Child } from "../ui.ts";
 
 const PRODUCTS: Product[] = ["qris", "va", "debit", "transfer"];
@@ -82,7 +82,7 @@ export const practise: Screen = (main, app) => {
 
   function createForm(primary: boolean): HTMLElement {
     const make = button("create", t(demo ? "create" : "createSample"), () => void create(), primary ? "accent" : "ghost");
-    if (!demo) return h("div", { className: "create" }, make);
+    if (!demo) return h("div", { className: "actions" }, make);
     const amount = h("input", { type: "text", inputMode: "numeric", value: chosen.amount, attrs: { "data-k": "amount" } });
     amount.oninput = () => (chosen.amount = amount.value);
     amount.onkeydown = (event) => {
@@ -161,6 +161,11 @@ export const practise: Screen = (main, app) => {
       h("p", { id: "clock", className: "figure" }, moment(view.now, currentLanguage())),
       h("div", { className: "actions" }, clock("plusMinute", 60), clock("plusHour", 3600), clock("plusDay", 86_400)),
       demo ? shopSwitches(demo) : null,
+      h("p", { className: "label" }, t("signing")),
+      segmented("signing", t("signing"), [["rsa", "RSA"], ["hmac", "HMAC"]], view.callback_signing, (value) =>
+        void state.act((transport) => transport.setSigning(value as Signing)),
+      ),
+      demo ? null : h("p", { className: "hint" }, t("signingHint")),
       h("div", { className: "actions" }, button("reset", t("reset"), () => void state.run({ type: "reset" }))),
     );
   }
@@ -176,11 +181,6 @@ export const practise: Screen = (main, app) => {
       { className: "switches" },
       h("label", { className: "check" }, bug, t("buggy")),
       h("p", { id: "buggy-hint", className: "hint" }, t("buggyHint")),
-      h("p", { className: "label" }, t("signing")),
-      segmented("signing", t("signing"), [["rsa", "RSA"], ["hmac", "HMAC"]], shop.signing, (value) => {
-        shop.setSigning(value as "rsa" | "hmac");
-        draw();
-      }),
     );
   }
 

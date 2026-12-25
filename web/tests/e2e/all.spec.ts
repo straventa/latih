@@ -68,6 +68,8 @@ const SCREENS: Screen[] = [
   { name: "local-empty", url: LOCAL, ready: open(".empty") },
   { name: "local-connect", url: `${LOCAL}#/connect`, ready: open('[data-k="copy-client_id"]') },
   { name: "hosted-connect", url: `${HOSTED}#/connect`, ready: open('[data-k="copy-challenge"]') },
+  { name: "hosted-start", url: new URL("/", HOSTED).href, ready: open('[data-k="start"]') },
+  { name: "hosted-ended", url: new URL("/?ended", HOSTED).href, ready: open('[data-k="start"]') },
 ];
 
 async function prefer(page: Page, language: string, theme: string): Promise<void> {
@@ -242,4 +244,49 @@ test("a simulator that wants a token is given one, and remembers it", async ({ p
   await expect(page.locator('[data-k="create"]')).toBeVisible();
   await page.goto(`${LOCAL}#/connect`);
   await expect(page.locator('[data-k="copy-client_id"]')).toBeVisible();
+});
+
+test("the start page makes a sandbox and opens it", async ({ page }) => {
+  await page.goto(new URL("/?ended", HOSTED).href);
+  await expect(page.getByRole("heading", { name: "This sandbox is not here" })).toBeVisible();
+  await page.getByRole("button", { name: "Start a sandbox" }).click();
+  await expect(page).toHaveURL(HOSTED);
+  await expect(page.locator('[data-k="create"]')).toBeVisible();
+});
+
+for (const [build, url, scheme] of [["local", LOCAL, "http"], ["hosted", HOSTED, "https"]]) {
+  test(`${build}: the callback address and the signing`, async ({ page }) => {
+    // The browser logs each refusal.
+    page.removeAllListeners("console");
+    await page.goto(`${url}#/connect`);
+    const address = page.getByLabel("Where your app takes callbacks");
+    await address.fill("ftp://shop.example");
+    await page.getByRole("button", { name: "Save address" }).click();
+    await expect(page.locator(".error")).toHaveText(`the address must be a plain ${scheme} URL`);
+    await expect(address).toHaveAttribute("aria-invalid", "true");
+    await address.fill(`${scheme}://shop.example`);
+    await page.getByRole("button", { name: "Save address" }).click();
+    await expect(page.getByText(`Callbacks go to ${scheme}://shop.example`)).toBeVisible();
+    if (build === "hosted") {
+      await expect(page.getByText(`https://shop.example/.well-known/latih-challenge`)).toBeVisible();
+      await page.getByRole("button", { name: "Check now" }).click();
+      await expect(page.locator("#checked")).toContainText("Not confirmed");
+    }
+    await page.goto(`${url}#/practise`);
+    await page.getByRole("radio", { name: "HMAC" }).click();
+    await expect(page.getByRole("radio", { name: "HMAC" })).toBeChecked();
+    await page.getByRole("radio", { name: "RSA" }).click();
+    await expect(page.getByRole("radio", { name: "RSA" })).toBeChecked();
+  });
+}
+
+test("the header lines up with the content, and Create with its field", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${SITE}#/practise`);
+  const box = async (selector: string) => (await page.locator(selector).first().boundingBox())!;
+  expect((await box(".brand")).x).toBe((await box("main h1")).x);
+  expect((await box('[data-k="create"]')).y).toBe((await box('[data-k="amount"]')).y);
+  await page.evaluate(() => scrollTo(0, 30));
+  const [header, banner] = [await box("header"), await box(".banner")];
+  expect(banner.y).toBeGreaterThanOrEqual(header.y + header.height);
 });

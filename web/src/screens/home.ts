@@ -4,7 +4,8 @@ import type { Demo } from "../demo.ts";
 import { t, type Key } from "../i18n.ts";
 import { live, type Live } from "../live.ts";
 import { faultKey } from "../log.ts";
-import { phone } from "../phone.ts";
+import { phone, statusPill } from "../phone.ts";
+import type { Command } from "../types.ts";
 import { alertBox, h, icon, pill, redraw, type Child } from "../ui.ts";
 import { skeleton } from "./practise.ts";
 
@@ -28,20 +29,37 @@ export const home: Screen = (main, app) => {
     if (!stopped) draw();
   });
 
+  async function press(command: Command): Promise<void> {
+    await state.run(command);
+    main.querySelector(".outcome")?.scrollIntoView({ block: "nearest" });
+  }
+
+  /** What the app got after the customer acted: the status and the callback. */
+  function outcome(status: string, credits: number): Child {
+    const callback = state.view!.callbacks.at(-1);
+    if (!callback) return null;
+    const signature = callback.headers.filter(([name]) => /^x-(timestamp|signature)$/i.test(name));
+    return h(
+      "div",
+      { className: "outcome", attrs: { "aria-live": "polite" } },
+      h("h3", {}, t("appSees")),
+      statusPill(status),
+      h("p", { className: "mono wrap" }, `POST ${new URL(callback.url).pathname}`),
+      pill(callback.outcome === "succeeded" ? "ok" : "bad",
+        `${callback.fault ? t(faultKey(callback.fault)) : "Callback"} ${callback.status ?? ""}`),
+      h("pre", { tabIndex: 0, attrs: { "aria-label": t("headers") } }, signature.map(([n, v]) => `${n}: ${v}`).join("\n")),
+      h("p", {}, `${t("credits")}: ${credits}`),
+    );
+  }
+
   function working(): Child[] | Child {
     const payment = state.view?.payments.find((p) => p.reference_no === reference);
     if (failed || state.loadError) return alertBox(t("loadFailed"));
     if (!payment || !demo) return skeleton();
-    const callback = state.view!.callbacks.at(-1);
     const credits = demo.orders().find((o) => o.partner_reference_no === payment.partner_reference_no)?.credits ?? 0;
     return [
-      phone(payment, (command) => void state.run(command), { typed: "" }, undefined, ["pay", "fail"]),
-      callback
-        ? h("p", { className: "outcome", attrs: { "aria-live": "polite" } },
-            pill(callback.outcome === "succeeded" ? "ok" : "bad",
-              `${callback.fault ? t(faultKey(callback.fault)) : "Callback"} ${callback.status ?? ""}`),
-            h("span", {}, `${t("credits")}: ${credits}`))
-        : null,
+      phone(payment, (command) => void press(command), { typed: "" }, undefined, ["pay", "fail"]),
+      outcome(payment.status, credits),
     ];
   }
 

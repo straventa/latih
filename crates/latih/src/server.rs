@@ -6,7 +6,7 @@ use axum::extract::{Request, State};
 use axum::http::{header, HeaderMap, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
-use latih_sandbox::{Command, CommandError, DemoAction, DemoApp, Headers, Sandbox};
+use latih_sandbox::{Command, CommandError, DemoAction, DemoApp, Headers, Sandbox, Signing};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -32,8 +32,10 @@ pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 pub struct Shared {
     pub sandbox: Mutex<Sandbox>,
     pub demo: Option<Mutex<DemoApp>>,
-    /// The values of `GET /_latih/keys`.
+    /// The values of `GET /_latih/keys`, without the two that can change.
     pub keys: Value,
+    /// The app's callback address, empty when the demo app answers.
+    pub callback_url: Mutex<String>,
     /// The `Host` values answered.
     pub hosts: Vec<String>,
     /// Needed by the control routes when others can reach them.
@@ -176,7 +178,15 @@ async fn control(shared: &Shared, route: &str, request: Request) -> Response {
             let view = lock(&shared.sandbox).view(now());
             json_reply(StatusCode::OK, &json!(view))
         }
-        (Method::GET, "keys") => json_reply(StatusCode::OK, &shared.keys),
+        (Method::GET, "keys") => json_reply(StatusCode::OK, &keys(shared)),
+        (Method::POST, "signing") => match command_body::<SigningChoice>(request).await {
+            Ok(choice) => signing(shared, choice.signing),
+            Err(refusal) => refusal,
+        },
+        (Method::POST, "target") => match command_body::<Target>(request).await {
+            Ok(target) => set_target(shared, target.url),
+            Err(refusal) => refusal,
+        },
         (Method::POST, "command") => match command_body::<Command>(request).await {
             Ok(command) => run(shared, command),
             Err(refusal) => refusal,
@@ -187,6 +197,84 @@ async fn control(shared: &Shared, route: &str, request: Request) -> Response {
         },
         _ => error(StatusCode::NOT_FOUND, "there is no such route"),
     }
+}
+
+fn keys(shared: &Shared) -> Value {
+    let mut keys = shared.keys.clone();
+    keys["callback_url"] = json!(*lock(&shared.callback_url));
+    keys["callback_signing"] = json!(lock(&shared.sandbox).config().callback_signing);
+    keys
+}
+
+#[derive(serde::Deserialize)]
+struct SigningChoice {
+    signing: Signing,
+}
+
+/// Changes how callbacks are signed, for Latih and the demo app together.
+fn signing(shared: &Shared, signing: Signing) -> Response {
+    let mut sandbox = lock(&shared.sandbox);
+    let mut config = sandbox.config().clone();
+    config.callback_signing = signing;
+    if let Err(why) = sandbox.set_config(config) {
+        return error(StatusCode::BAD_REQUEST, &why.to_string());
+    }
+    if let Some(demo) = &shared.demo {
+        lock(demo).set_signing(signing);
+    }
+    json_reply(StatusCode::OK, &json!({ "callback_signing": signing }))
+}
+
+#[derive(serde::Deserialize)]
+struct Target {
+    url: Option<String>,
+}
+
+/// Why callbacks may not go to `url`: the rules of `--allow-target` and of
+/// what Latih can send.
+fn target_refusal(sandbox: &Sandbox, url: &str) -> Option<String> {
+    let plain = || Some("the address must be a plain http URL".to_string());
+    let Ok(uri) = url.parse::<hyper::Uri>() else {
+        return plain();
+    };
+    let (Some(scheme), Some(authority), Some(host)) =
+        (uri.scheme_str(), uri.authority(), uri.host())
+    else {
+        return plain();
+    };
+    if scheme != "http" {
+        return Some("only http addresses can be called".into());
+    }
+    if authority.as_str().contains('@') {
+        return Some("the address must hold no user name".into());
+    }
+    if uri.query().is_some() {
+        return Some("the callback address must have no query".into());
+    }
+    if crate::client::never_name(host) {
+        return Some(format!("{host} is an address Latih never calls"));
+    }
+    if !sandbox.config().allows_target(url) {
+        return Some(format!(
+            "{host} is not on this computer; start Latih with --allow-target {host}"
+        ));
+    }
+    None
+}
+
+/// Sets or, with `null`, removes the callback address.
+fn set_target(shared: &Shared, url: Option<String>) -> Response {
+    let mut sandbox = lock(&shared.sandbox);
+    if let Some(why) = url.as_deref().and_then(|url| target_refusal(&sandbox, url)) {
+        return error(StatusCode::BAD_REQUEST, &why);
+    }
+    let mut config = sandbox.config().clone();
+    config.callback_base_url = url.clone().or_else(|| Some(crate::up::DEMO_URL.into()));
+    if let Err(why) = sandbox.set_config(config) {
+        return error(StatusCode::BAD_REQUEST, &why.to_string());
+    }
+    *lock(&shared.callback_url) = url.clone().unwrap_or_default();
+    json_reply(StatusCode::OK, &json!({ "url": url }))
 }
 
 fn run(shared: &Shared, command: Command) -> Response {

@@ -28,9 +28,11 @@ SHOTS=/tmp/shots npm run e2e   # also pictures of every screen
 ## What the screens expect of the control routes
 
 - `GET _latih/view`: the `View`.
-- `POST _latih/command`: a `Command` in, the `Outcome` out.
+- `POST _latih/command`, `signing`, `target` and, in the hosted sandbox, `check`: see the table in `docs/design.md`.
 - `401` on any of them asks for the token of `latih up`, which the page then sends as `Authorization: Bearer <token>` and keeps until the tab closes.
 - A refusal is a status of 400 or more with plain text, or JSON with `error` or `message`.
-- `GET _latih/keys`: a JSON object of texts. These names have a label: `client_id`, `client_secret`, `private_key`, `provider_public_key`, `callback_url` (empty when there is none). The hosted sandbox adds `challenge_code` (the code for `/.well-known/latih-challenge`) and `session_ends_at` (ISO 8601). A name with `secret`, `private` or `token` in it is hidden until asked for.
+- `GET _latih/keys`: a JSON object of texts. These names have a label: `client_id`, `client_secret`, `private_key`, `provider_public_key`. `callback_url` fills the address form. The hosted sandbox adds `challenge_code` (the code for `/.well-known/latih-challenge`) and `session_ends_at` (ISO 8601). A name with `secret`, `private` or `token` in it is hidden until asked for.
+
+The hosted build also serves `/`, outside a session: the start page, which calls `POST /api/sessions`. A 404 from `view` sends the page back there.
 
 `tests/stub.ts` does all of this and is a working example.

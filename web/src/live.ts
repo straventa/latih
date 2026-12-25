@@ -12,6 +12,8 @@ export type Live = {
   locked: boolean;
   transport: Transport | null;
   run(command: Command): Promise<Outcome | null>;
+  /** Does anything else that changes the simulator. */
+  act<T>(change: (transport: Transport) => Promise<T>): Promise<T | null>;
   refresh(): Promise<void>;
   stop(): void;
 };
@@ -27,11 +29,12 @@ export function live(app: App, changed: () => void, tick: (view: View) => void =
     commandError: null,
     locked: false,
     transport: null,
-    async run(command) {
+    run: (command) => state.act((transport) => transport.command(command)),
+    async act<T>(change: (transport: Transport) => Promise<T>) {
       state.commandError = null;
-      let outcome: Outcome | null = null;
+      let outcome: T | null = null;
       try {
-        outcome = await state.transport!.command(command);
+        outcome = await change(state.transport!);
       } catch (error) {
         state.commandError = (error as Error).message;
       }

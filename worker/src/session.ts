@@ -21,6 +21,11 @@ const PROOF_MS = 60 * 60 * 1000;
 /** How long a failed check is not repeated, so that a host is not asked over and over. */
 const RECHECK_MS = 60 * 1000;
 const REQUESTS_PER_MINUTE = 300;
+/** A session lives one day, so this is its limit for the day. */
+export const CALLBACKS_PER_DAY = 500;
+
+const NO_PROOF = "the host does not show the session's code at /.well-known/latih-challenge";
+const OFF = "callbacks are switched off";
 
 interface Stored {
   /** The host of the sandbox itself. */
@@ -34,6 +39,9 @@ interface Stored {
   /** What the target must show to prove that it is the developer's. */
   code: string;
   target: string | null;
+  signing: "rsa" | "hmac";
+  /** Callbacks sent so far. */
+  sent: number;
   proof: { host: string; owned: boolean; at: number } | null;
 }
 
@@ -83,6 +91,8 @@ export class Session extends DurableObject<Env> {
       providerPublicKey: provider.publicKey,
       code: randomHex(16),
       target: null,
+      signing: "rsa",
+      sent: 0,
       proof: null,
     };
     const sandbox = new Sandbox(
@@ -126,7 +136,7 @@ export class Session extends DurableObject<Env> {
     if (!live) return;
     const due = JSON.parse(live.sandbox.takeDue(Date.now())) as Delivery[];
     this.save(live);
-    const checks = new Map<string, Promise<boolean>>();
+    const checks = new Map<string, Promise<string | null>>();
     await Promise.all(
       due.map(async (delivery) => {
         const result = await this.deliver(live, delivery, checks);
@@ -200,7 +210,9 @@ export class Session extends DurableObject<Env> {
     const actions = {
       "POST /_latih/command": (body: string) => this.command(live, body),
       "POST /_latih/demo": (body: string) => this.demo(live, body),
+      "POST /_latih/signing": (body: string) => this.signing(live, body),
       "POST /_latih/target": (body: string) => this.target(live, body),
+      "POST /_latih/check": () => this.check(live),
     };
     if (!Object.hasOwn(actions, route)) return errorReply(404, "not found");
     if (!/^application\/json\s*(;|$)/i.test(header("content-type") ?? "")) {
@@ -208,11 +220,13 @@ export class Session extends DurableObject<Env> {
     }
     let reply: Reply;
     try {
-      reply = actions[route as keyof typeof actions](new TextDecoder().decode(call.body));
+      reply = await actions[route as keyof typeof actions](new TextDecoder().decode(call.body));
     } catch (error) {
       // The simulator's messages never quote the input.
       return errorReply(400, error instanceof Error ? error.message : "the request was refused");
     }
+    // The session may have ended while a host was being asked.
+    if (this.live !== live) return errorReply(404, "not found");
     this.save(live);
     await this.schedule(live);
     return reply;
@@ -228,6 +242,7 @@ export class Session extends DurableObject<Env> {
         private_key: stored.appPrivateKey,
         provider_public_key: stored.providerPublicKey,
         callback_url: stored.target,
+        callback_signing: stored.signing,
         challenge_code: stored.code,
         session_ends_at: new Date(stored.expiresAt).toISOString(),
       }),
@@ -246,10 +261,35 @@ export class Session extends DurableObject<Env> {
         client_secret: stored.clientSecret,
         private_key: stored.appPrivateKey,
         provider_public_key: stored.providerPublicKey,
-        callback_signing: "rsa",
+        callback_signing: stored.signing,
       }),
     );
     return json(200, live.demo.perform(live.sandbox, body, Date.now()));
+  }
+
+  /** Changes how callbacks are signed, for the simulator and the demo app. */
+  private signing(live: Live, body: string): Reply {
+    let signing: unknown;
+    try {
+      signing = (JSON.parse(body) as { signing?: unknown } | null)?.signing;
+    } catch {
+      return errorReply(400, "the body is not JSON");
+    }
+    if (signing !== "rsa" && signing !== "hmac") return errorReply(400, '"signing" must be "rsa" or "hmac"');
+    live.sandbox.setConfig(JSON.stringify({ callback_signing: signing }));
+    live.demo?.setSigning(signing);
+    live.stored.signing = signing;
+    return json(200, JSON.stringify({ callback_signing: signing }));
+  }
+
+  /** Asks the target for the challenge now, whatever an earlier check found. */
+  private async check(live: Live): Promise<Reply> {
+    const answer = (reason: string | null) => json(200, JSON.stringify({ owned: reason === null, reason }));
+    if (this.env.CALLBACKS_ENABLED !== "true") return answer(OFF);
+    if (!live.stored.target) return answer("no callback address is set");
+    const url = this.allowed(live.stored.target, live.stored.host);
+    if (typeof url === "string") return answer(url);
+    return answer(await this.owns(live, url, true));
   }
 
   /** Sets or, with `null`, removes the callback address. */
@@ -290,8 +330,8 @@ export class Session extends DurableObject<Env> {
   }
 
   /** Checks everything again for each send. */
-  private async deliver(live: Live, delivery: Delivery, checks: Map<string, Promise<boolean>>): Promise<Result> {
-    if (this.env.CALLBACKS_ENABLED !== "true") return { failed: "callbacks are switched off" };
+  private async deliver(live: Live, delivery: Delivery, checks: Map<string, Promise<string | null>>): Promise<Result> {
+    if (this.env.CALLBACKS_ENABLED !== "true") return { failed: OFF };
     const url = this.allowed(delivery.url, live.stored.host);
     if (typeof url === "string") return { failed: url };
     let check = checks.get(url.hostname);
@@ -299,19 +339,29 @@ export class Session extends DurableObject<Env> {
       check = this.owns(live, url);
       checks.set(url.hostname, check);
     }
-    if (!(await check)) {
-      return { failed: "the host does not show the session's code at /.well-known/latih-challenge" };
+    const refused = await check;
+    if (refused !== null) return { failed: refused };
+    // Counted without an `await` in between, so that sends at once cannot pass.
+    if (live.stored.sent >= CALLBACKS_PER_DAY) {
+      return { failed: "this session has sent all the callbacks it may send in a day" };
     }
+    live.stored.sent += 1;
     return send(url, delivery);
   }
 
-  private async owns(live: Live, url: URL): Promise<boolean> {
+  /** `null` if the host is the developer's, else why nothing may be sent to it. */
+  private async owns(live: Live, url: URL, fresh = false): Promise<string | null> {
     const { proof, code } = live.stored;
     const host = url.hostname;
     const now = Date.now();
-    if (proof?.host === host && now - proof.at < (proof.owned ? PROOF_MS : RECHECK_MS)) return proof.owned;
+    if (!fresh && proof?.host === host && now - proof.at < (proof.owned ? PROOF_MS : RECHECK_MS)) {
+      return proof.owned ? null : NO_PROOF;
+    }
+    if (!(await this.env.HOSTS.get(this.env.HOSTS.idFromName(host)).take())) {
+      return "this host has had too many ownership checks; try again in a minute";
+    }
     const owned = await showsCode(url.origin, code);
     live.stored.proof = { host, owned, at: now };
-    return owned;
+    return owned ? null : NO_PROOF;
   }
 }

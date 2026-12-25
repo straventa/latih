@@ -132,3 +132,38 @@ fn another_computer_needs_allow_target() {
     assert_eq!(done.code, 2);
     assert!(done.out.contains("--allow-target"), "{}", done.out);
 }
+
+#[test]
+fn the_callback_address_and_signing_can_be_changed() {
+    let dir = folder("target");
+    init(&dir, &[]);
+    let (_latih, port) = up(&dir);
+    let keys = |port| {
+        let (_, body) = http(port, "GET", "/_latih/keys", &[], "");
+        serde_json::from_str::<serde_json::Value>(&body).unwrap()
+    };
+    for (url, why) in [
+        ("https://127.0.0.1:3000", "only http"),
+        ("127.0.0.1:3000", "plain http URL"),
+        ("http://u@127.0.0.1:3000", "no user name"),
+        ("http://127.0.0.1:3000/a?b=1", "no query"),
+        ("http://169.254.169.254", "never calls"),
+        ("http://203.0.113.7", "--allow-target 203.0.113.7"),
+    ] {
+        let (status, reply) = post(port, "/_latih/target", &json!({ "url": url }));
+        assert_eq!(status, 400, "{url}");
+        assert!(reply["error"].as_str().unwrap().contains(why), "{reply}");
+    }
+    let own = json!({ "url": "http://127.0.0.1:3999/snap" });
+    assert_eq!(post(port, "/_latih/target", &own).0, 200);
+    assert_eq!(keys(port)["callback_url"], own["url"]);
+    assert_eq!(post(port, "/_latih/target", &json!({ "url": null })).0, 200);
+    assert_eq!(keys(port)["callback_url"], "");
+
+    let hmac = json!({ "signing": "hmac" });
+    assert_eq!(post(port, "/_latih/signing", &hmac).0, 200);
+    assert_eq!(keys(port)["callback_signing"], "hmac");
+    assert_eq!(view(port)["callback_signing"], "hmac");
+    let wrong = json!({ "signing": "md5" });
+    assert_eq!(post(port, "/_latih/signing", &wrong).0, 400);
+}

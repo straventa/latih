@@ -4,11 +4,12 @@ import check from "lucide-static/icons/check.svg?raw";
 import copyIcon from "lucide-static/icons/copy.svg?raw";
 import inbox from "lucide-static/icons/inbox.svg?raw";
 import moon from "lucide-static/icons/moon.svg?raw";
+import sun from "lucide-static/icons/sun.svg?raw";
 import down from "lucide-static/icons/arrow-down-left.svg?raw";
 import up from "lucide-static/icons/arrow-up-right.svg?raw";
 import { t } from "./i18n.ts";
 
-const ICONS = { alert, check, copy: copyIcon, inbox, moon, in: down, out: up };
+const ICONS = { alert, check, copy: copyIcon, inbox, moon, sun, in: down, out: up };
 
 export type Child = Node | string | null | undefined | false;
 

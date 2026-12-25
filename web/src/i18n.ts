@@ -168,6 +168,32 @@ const en = {
   connectIntro: "Give your app these values. They are test values made by this simulator.",
   callbackAddress: "Callback address",
   noCallbackAddress: "No callback address is set, so callbacks are not sent. Copy them as curl instead.",
+  callbackInput: "Where your app takes callbacks",
+  addressHosted: "https on port 443 with a public host name. No query.",
+  addressLocal: "http on this computer, or a host that latih up was started with in --allow-target. No query.",
+  save: "Save address",
+  remove: "Remove",
+  sendingTo: "Callbacks go to",
+  challengeUrl: "Publish a file at this address",
+  checkNow: "Check now",
+  owned: "Confirmed",
+  notOwned: "Not confirmed",
+  signingHint: "Your app must check the same kind of signature.",
+  start: "Start",
+  startTitle: "Try Latih in your browser",
+  startButton: "Start a sandbox",
+  startLead: "This makes a private sandbox: a simulated payment provider that your app calls, with QRIS, virtual accounts, e-wallet and transfers. It can send callbacks to an HTTPS address that you show is yours. No money moves.",
+  startLife: "No account. The sandbox and its data are deleted after 24 hours. Keep its address to yourself: the address is its only protection.",
+  startLimits: "Limits",
+  limitSessions: "5 new sandboxes a minute for each visitor.",
+  limitRequests: "120 SNAP requests and 120 commands a minute, with bodies up to 64 KB.",
+  limitCallbacks: "60 callbacks a minute and 500 in all, token requests included.",
+  limitChecks: "20 ownership checks a minute for one host, for all sandboxes together.",
+  limitStored: "The newest 25 payments of each type are kept.",
+  startBusy: "Too many new sandboxes. Try again in a minute.",
+  startFailed: "Could not make a sandbox. Try again.",
+  goneTitle: "This sandbox is not here",
+  goneText: "It may have ended, or the address may be wrong. You can start a new one.",
   clientId: "Client ID",
   clientSecret: "Client secret",
   privateKey: "Your app's private key",
@@ -175,7 +201,7 @@ const en = {
   show: "Show",
   hide: "Hide",
   ownership: "Proof that the target is yours",
-  ownershipHint: "Before the first callback, your address must answer /.well-known/latih-challenge with this code:",
+  ownershipHint: "Before the first callback your host must answer at this address with the code below and nothing else.",
   challengeCode: "Code",
   sessionEnds: "This session ends",
 
@@ -371,6 +397,32 @@ const id: Text = {
   connectIntro: "Berikan nilai ini ke aplikasi Anda. Ini nilai uji yang dibuat oleh simulator.",
   callbackAddress: "Alamat callback",
   noCallbackAddress: "Alamat callback belum diatur, jadi callback tidak dikirim. Salin sebagai curl saja.",
+  callbackInput: "Alamat aplikasi Anda untuk menerima callback",
+  addressHosted: "https di port 443 dengan nama host publik. Tanpa query.",
+  addressLocal: "http di komputer ini, atau host yang disebut di --allow-target saat latih up dijalankan. Tanpa query.",
+  save: "Simpan alamat",
+  remove: "Hapus",
+  sendingTo: "Callback dikirim ke",
+  challengeUrl: "Terbitkan berkas di alamat ini",
+  checkNow: "Periksa sekarang",
+  owned: "Terbukti",
+  notOwned: "Belum terbukti",
+  signingHint: "Aplikasi Anda harus memeriksa jenis tanda tangan yang sama.",
+  start: "Mulai",
+  startTitle: "Coba Latih di browser",
+  startButton: "Mulai sandbox",
+  startLead: "Ini membuat sandbox pribadi: penyedia pembayaran simulasi yang dipanggil aplikasi Anda, dengan QRIS, virtual account, e-wallet, dan transfer. Sandbox bisa mengirim callback ke alamat HTTPS yang Anda buktikan milik Anda. Tidak ada uang berpindah.",
+  startLife: "Tanpa akun. Sandbox dan datanya dihapus setelah 24 jam. Jaga alamatnya untuk Anda sendiri: alamat itu satu-satunya pelindungnya.",
+  startLimits: "Batas",
+  limitSessions: "5 sandbox baru per menit untuk tiap pengunjung.",
+  limitRequests: "120 permintaan SNAP dan 120 perintah per menit, dengan body paling besar 64 KB.",
+  limitCallbacks: "60 callback per menit dan 500 seluruhnya, termasuk permintaan token.",
+  limitChecks: "20 pemeriksaan kepemilikan per menit untuk satu host, dari semua sandbox.",
+  limitStored: "25 pembayaran terbaru dari tiap jenis disimpan.",
+  startBusy: "Terlalu banyak sandbox baru. Coba lagi dalam satu menit.",
+  startFailed: "Sandbox tidak bisa dibuat. Coba lagi.",
+  goneTitle: "Sandbox ini tidak ada",
+  goneText: "Mungkin sudah berakhir, atau alamatnya salah. Anda bisa memulai yang baru.",
   clientId: "Client ID",
   clientSecret: "Client secret",
   privateKey: "Kunci privat aplikasi Anda",
@@ -378,7 +430,7 @@ const id: Text = {
   show: "Tampilkan",
   hide: "Sembunyikan",
   ownership: "Bukti bahwa target itu milik Anda",
-  ownershipHint: "Sebelum callback pertama, alamat Anda harus menjawab /.well-known/latih-challenge dengan kode ini:",
+  ownershipHint: "Sebelum callback pertama, host Anda harus menjawab di alamat ini dengan kode di bawah, tanpa tambahan.",
   challengeCode: "Kode",
   sessionEnds: "Sesi ini berakhir",
 
@@ -426,6 +478,20 @@ export const messages: Record<string, string> = {
     '"/" ditulis "\\/" di body yang ditandatangani atau yang dikirim, tidak di keduanya',
   "the path has an extra prefix; sign the relative path only": "path punya awalan tambahan; tandatangani path relatif saja",
   "the full URL was signed; sign the relative path only": "URL lengkap yang ditandatangani; tandatangani path relatif saja",
+  "the address must be a plain https URL": "alamat harus URL https biasa",
+  "the address must be a plain http URL": "alamat harus URL http biasa",
+  "only http addresses can be called": "hanya alamat http yang bisa dipanggil",
+  "the address must hold no user name": "alamat tidak boleh memuat nama pengguna",
+  "only port 443 is allowed": "hanya port 443 yang diizinkan",
+  "the host must be a public DNS name, not an IP address or a single word": "host harus nama DNS publik, bukan alamat IP atau satu kata",
+  "this host name is not allowed": "nama host ini tidak diizinkan",
+  "the sandbox cannot call itself": "sandbox tidak bisa memanggil dirinya sendiri",
+  "the callback address must have no query": "alamat callback tidak boleh punya query",
+  "an address is not a plain http or https URL": "ada alamat yang bukan URL http atau https biasa",
+  "no callback address is set": "alamat callback belum diatur",
+  "callbacks are switched off": "callback sedang dimatikan",
+  "the host does not show the session's code at /.well-known/latih-challenge": "host tidak menampilkan kode sesi di /.well-known/latih-challenge",
+  "this host has had too many ownership checks; try again in a minute": "host ini sudah terlalu sering diperiksa; coba lagi dalam satu menit",
   "there is no such payment": "pembayaran itu tidak ada",
   "the payment is no longer pending": "pembayaran sudah tidak menunggu",
   "too many commands in one minute": "terlalu banyak perintah dalam satu menit",
@@ -455,9 +521,18 @@ export function setLanguage(next: Language): void {
   localStorage.setItem("language", next);
 }
 
+/** Messages that name a host. */
+const patterns: [RegExp, string][] = [
+  [/^(.+) is an address Latih never calls$/, "$1 adalah alamat yang tidak pernah dipanggil Latih"],
+  [/^(.+) is not on this computer; start Latih with (.+)$/, "$1 bukan di komputer ini; jalankan Latih dengan $2"],
+];
+
 /** An English message of the simulator, in the chosen language where known. */
-export const said = (message: string): string =>
-  currentLanguage() === "id" ? messages[message] ?? message : message;
+export function said(message: string): string {
+  if (currentLanguage() !== "id") return message;
+  const pattern = patterns.find(([found]) => found.test(message));
+  return pattern ? message.replace(...pattern) : messages[message] ?? message;
+}
 
 export const t = (key: Key): string => dictionaries[currentLanguage()][key];
 

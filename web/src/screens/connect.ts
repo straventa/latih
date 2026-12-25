@@ -1,10 +1,10 @@
-/** The values the developer's app needs. */
+/** The values the developer's app needs, and where its callbacks go. */
 import type { Screen } from "../app.ts";
 import { moment } from "../format.ts";
-import { currentLanguage, t, type Key } from "../i18n.ts";
+import { currentLanguage, said, t, type Key } from "../i18n.ts";
 import { tokenForm } from "../token.ts";
-import { Locked } from "../transport.ts";
-import { alertBox, button, copyButton, h, redraw, type Child } from "../ui.ts";
+import { Locked, type HttpTransport } from "../transport.ts";
+import { alertBox, button, copyButton, field, h, pill, redraw, type Child } from "../ui.ts";
 import { skeleton } from "./practise.ts";
 
 /** Names of `GET /_latih/keys` with a label here; others show their own name. */
@@ -13,24 +13,56 @@ const LABELS: Record<string, Key> = {
   client_secret: "clientSecret",
   private_key: "privateKey",
   provider_public_key: "providerPublicKey",
-  callback_url: "callbackAddress",
 };
 const SECRET = /secret|private|token/i;
+const CHALLENGE = "/.well-known/latih-challenge";
+
+type Keys = Record<string, unknown>;
+type Check = { owned: boolean; reason: string | null };
 
 export const connect: Screen = (main, app) => {
-  let keys: Record<string, unknown> | null = null;
+  let http: HttpTransport | null = null;
+  let keys: Keys | null = null;
   let failed = false;
   let locked = false;
+  let address = "";
+  let refusal = "";
+  let checked: Check | null = null;
   const shown = new Set<string>();
 
   async function load(): Promise<void> {
     failed = locked = false;
     draw();
     try {
-      keys = await (await app.transport()).keys();
+      http = (await app.transport()) as HttpTransport;
+      keys = await http.keys();
+      address = String(keys.callback_url ?? "");
     } catch (error) {
       locked = error instanceof Locked;
       failed = !locked;
+    }
+    draw();
+  }
+
+  async function save(url: string | null): Promise<void> {
+    refusal = "";
+    checked = null;
+    try {
+      await http!.post("target", { url });
+      await load();
+    } catch (error) {
+      refusal = (error as Error).message;
+      draw();
+    }
+  }
+
+  async function check(): Promise<void> {
+    refusal = "";
+    checked = null;
+    try {
+      checked = await http!.post<Check>("check", {});
+    } catch (error) {
+      checked = { owned: false, reason: (error as Error).message };
     }
     draw();
   }
@@ -57,18 +89,58 @@ export const connect: Screen = (main, app) => {
     );
   }
 
-  function values(found: Record<string, unknown>): Child[] {
-    // The base address has its own row above.
-    const { challenge_code, session_ends_at, base_url: _, ...rest } = found;
+  /** The form for the callback address, and for the hosted sandbox the proof. */
+  function callbacks(found: Keys): HTMLElement {
+    const code = typeof found.challenge_code === "string" ? found.challenge_code : null;
+    const saved = String(found.callback_url ?? "");
+    const input = h("input", { type: "text", inputMode: "url", spellcheck: false, value: address, attrs: { "data-k": "address" } });
+    input.oninput = () => (address = input.value);
+    input.onkeydown = (event) => {
+      if (event.key === "Enter") void save(address.trim());
+    };
+    const host = URL.canParse(saved) ? new URL(saved).origin : null;
+    return h(
+      "section",
+      { className: "card" },
+      h("h2", {}, t("callbackAddress")),
+      field(t("callbackInput"), input, t(code ? "addressHosted" : "addressLocal"), said(refusal)),
+      h(
+        "div",
+        { className: "actions" },
+        button("save", t("save"), () => void save(address.trim()), "accent"),
+        saved ? button("remove", t("remove"), () => void save(null)) : null,
+      ),
+      h("p", { className: "hint", attrs: { role: "status" } }, saved ? `${t("sendingTo")} ${saved}` : t("noCallbackAddress")),
+      code === null
+        ? null
+        : [
+            h("h2", {}, t("ownership")),
+            h("p", {}, t("ownershipHint")),
+            value("challenge-url", t("challengeUrl"), `${host ?? "https://<your host>"}${CHALLENGE}`),
+            value("challenge", t("challengeCode"), code),
+            h("div", { className: "actions" }, button("check-now", t("checkNow"), () => void check())),
+            h(
+              "div",
+              { id: "checked", className: "value", attrs: { "aria-live": "polite" } },
+              checked
+                ? [
+                    pill(checked.owned ? "ok" : "bad", t(checked.owned ? "owned" : "notOwned")),
+                    checked.reason ? h("p", { className: "finding" }, said(checked.reason)) : null,
+                  ]
+                : null,
+            ),
+          ],
+    );
+  }
+
+  function values(found: Keys): Child[] {
+    // The base address has its own row, and the callbacks their own card.
+    const { challenge_code: _, session_ends_at, base_url: __, callback_url: ___, callback_signing: ____, ...rest } = found;
     const rows = Object.entries(rest)
       .filter((entry): entry is [string, string] => typeof entry[1] === "string")
       .map(([name, text]) => value(name, LABELS[name] ? t(LABELS[name]) : name, text));
     return [
       rows,
-      "callback_url" in rest && !rest.callback_url ? h("p", { className: "hint" }, t("noCallbackAddress")) : null,
-      typeof challenge_code === "string"
-        ? [h("h2", {}, t("ownership")), h("p", {}, t("ownershipHint")), value("challenge", t("challengeCode"), challenge_code)]
-        : null,
       typeof session_ends_at === "string"
         ? h("p", {}, `${t("sessionEnds")}: ${moment(session_ends_at, currentLanguage())}`)
         : null,
@@ -88,6 +160,7 @@ export const connect: Screen = (main, app) => {
         failed ? alertBox(t("loadFailed"), button("retry", t("retry"), () => void load())) : null,
         keys ? values(keys) : failed || locked ? null : skeleton(),
       ),
+      keys ? callbacks(keys) : null,
     );
   }
 
