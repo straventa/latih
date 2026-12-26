@@ -1,0 +1,164 @@
+# Memperbaiki pemeriksaan yang gagal
+
+[English](../fix-failed-checks.md) · [Express](express.md) · [Laravel](laravel.md) · [GitHub Actions](github-actions.md)
+
+Cari nama yang ditampilkan `latih check`. Setiap bagian menjelaskan apa yang diperiksa, mengapa itu penting, dan apa yang perlu diubah. Pada kode, baris merah (`-`) adalah bug dan baris hijau (`+`) adalah perbaikannya. Kodenya dari [panduan Express](express.md); kesalahan yang sama terjadi di bahasa apa pun.
+
+Perbaiki `paid` lebih dulu. Selama itu gagal, yang lain tidak diperiksa.
+
+## `paid`
+
+Callback yang benar untuk order yang belum dibayar. Aplikasi Anda harus menjawab `2005200` dan mencatat pembayaran satu kali.
+
+**Jawabannya 401 atau 500.** Paling sering karena body sudah di-parse sebelum signature diperiksa. Signature mencakup byte yang dikirim, bukan salinan Anda:
+
+```diff
++app.use(payments);
+ app.use(express.json());
+-app.use(payments);
+```
+
+**Jawabannya masih 401.** Jalankan [`latih explain`](../../../README.id.md#mengapa-signature-saya-salah) pada request itu. Periksa juga:
+
+- kuncinya: harus kunci publik penyedia, `.latih/provider_public.pem`, bukan milik Anda sendiri
+- `signing` di `latih.toml`: aplikasi Anda harus memakai yang sama, `rsa` atau `hmac`
+- proxy atau prefix route yang mengubah path: pakai path seperti saat dikirim
+
+**Jawabannya 200 dengan 0 credits.** Catat pembayaran sebelum menjawab. Kalau itu dikerjakan oleh queue, jalankan queue-nya langsung saat pengujian.
+
+## `bad-signature`
+
+Callback ditandatangani dengan kunci lain. Tanpa pemeriksaan ini, siapa pun yang tahu alamat Anda bisa menandai order sebagai sudah dibayar. Berhentilah kalau signature-nya salah; menulisnya ke log saja tidak cukup:
+
+```diff
+-  if (!result.ok) console.warn(result.reason);
+-  const paid = JSON.parse(req.body);
++  if (!result.ok) return reject(result.reason, "52");
++  const paid = JSON.parse(result.callback.body);
+```
+
+## `missing-signature`
+
+Callback datang tanpa `X-SIGNATURE`, lalu dengan isi kosong. Jawab dengan 4xx. Crash, yang menjawab 500, juga dianggap gagal, dan sering terjadi karena header dibaca sebelum diperiksa:
+
+```diff
+ function handle(req) {
+-  console.log("callback", req.headers["x-signature"].slice(0, 8));
+   const result = verifier.verify({
+```
+
+## `tampered-body`
+
+Signature-nya asli, tetapi body-nya diubah di jalan. Kalau hanya ini yang gagal, berarti yang diverifikasi aplikasi Anda berbeda dari yang dibacanya. Verifikasi body mentah, lalu baca byte yang sama itu, seperti pada [`bad-signature`](#bad-signature).
+
+## `wrong-path`
+
+Signature dibuat untuk path lain. Kalau hanya ini yang gagal, path tidak ikut diverifikasi, atau diambil dari tempat lain, bukan dari request. Pakai path seperti saat dikirim, lengkap dengan query-nya, misalnya `req.originalUrl`. Perbaikan untuk [`bad-signature`](#bad-signature) sudah mencakup ini.
+
+## `wrong-amount`
+
+Signature-nya benar, tetapi jumlahnya bukan jumlah pada order. Bandingkan jumlah dan mata uang dengan order Anda sendiri:
+
+```diff
+-  credit(order);
+-  return ack("52");
++  if (paid.amount?.value !== order.amount || paid.amount?.currency !== "IDR") {
++    return reject("invalid-amount", "52");
++  }
++  credit(order);
++  return ack("52");
+```
+
+## `not-paid`
+
+Callback-nya asli, tetapi isinya mengatakan pembayaran gagal. Callback tidak berarti uang sudah masuk: catat pembayaran hanya untuk status `00`. Tetap jawab dengan sukses, karena kalau tidak, penyedia akan mengirimnya lagi.
+
+```diff
+-  if (!paid.latestTransactionStatus) return ack("52");
++  if (paid.latestTransactionStatus !== "00") return ack("52");
+```
+
+## `duplicate-same-id`
+
+Callback yang sama datang dua kali, dan itu wajar: penyedia mengulanginya kalau jawaban Anda lambat atau hilang. Biarkan database hanya mengizinkan satu catatan untuk setiap referensi, dan jawab pengulangannya dengan sukses:
+
+```diff
+   CREATE TABLE IF NOT EXISTS credits (
+-    reference TEXT NOT NULL,
++    reference TEXT PRIMARY KEY,
+     order_id TEXT NOT NULL
+```
+
+## `duplicate-new-id`
+
+Pembayaran yang sama datang dua kali, masing-masing dengan `X-EXTERNAL-ID` yang berbeda. Header itu menandai pesannya, bukan pembayarannya, dan tidak dicakup oleh signature. Pakai `originalReferenceNo` dari body yang ditandatangani sebagai kunci:
+
+```diff
+-function credit(order, key = order.reference) {
++function credit(order) {
+   // The key refuses a second credit, also when two callbacks arrive together.
+-  db.prepare("INSERT OR IGNORE INTO credits VALUES (?, ?)").run(key, order.id);
++  db.prepare("INSERT OR IGNORE INTO credits VALUES (?, ?)").run(order.reference, order.id);
+ }
+@@
+-  credit(order, req.headers["x-external-id"]);
++  credit(order);
+   return ack("52");
+```
+
+## `concurrent`
+
+Callback yang sama datang lima kali bersamaan. Pola "lihat dulu sudah dibayar atau belum, lalu catat" gagal di sini: kelimanya melihat sebelum ada satu pun yang menulis. Kerjakan keduanya dalam satu langkah di database, dengan unique key seperti pada [`duplicate-same-id`](#duplicate-same-id), atau kunci order di dalam transaksi.
+
+## `reordered`
+
+Setelah "sudah dibayar", datang status lama "menunggu". Urutan callback bisa acak. Setelah order dibayar, status yang lebih lama tidak mengubah apa pun:
+
+```diff
+-  if (paid.latestTransactionStatus !== "00") {
+-    db.prepare("DELETE FROM credits WHERE order_id = ?").run(order.id);
+-    return ack("52");
+-  }
++  if (paid.latestTransactionStatus !== "00") return ack("52");
+```
+
+## `forged-token`
+
+Hanya untuk callback HMAC. Signature-nya benar, tetapi aplikasi Anda tidak pernah mengeluarkan access token itu. Periksa signature lebih dulu, lalu cari token itu di antara yang pernah Anda keluarkan:
+
+```diff
+   if (!result.ok) return reject(result.reason, "52");
++  if (!issuedTokens.has(result.callback.accessToken)) return reject("invalid-token", "52");
+```
+
+[Aplikasi contoh dari library](../../../node/example/server.mjs) memuat semuanya, dengan token yang punya masa berlaku.
+
+## `late`
+
+Aplikasi Anda bertanya ke penyedia, tahu bahwa order sudah dibayar, dan mencatatnya. Lalu callback-nya datang juga. Kedua jalur harus memakai fungsi dan kunci yang sama, supaya yang kedua tidak mengubah apa pun. Penyebab yang paling sering adalah yang dijelaskan di [`duplicate-new-id`](#duplicate-new-id).
+
+## `dropped`
+
+Callback-nya tidak pernah datang. Route `reconcile_path` Anda harus bertanya ke penyedia dan mencatat pembayarannya. Bandingkan status dengan `00`; isinya kode, bukan kata:
+
+```diff
+-  return reply.latestTransactionStatus === "paid";
++  return reply.latestTransactionStatus === "00";
+```
+
+Di produksi, jalankan pertanyaan yang sama secara berkala untuk order yang belum dibayar.
+
+## "not checked"
+
+Pemeriksaan tidak bisa dijalankan, dan exit code-nya 2. Alasannya ada di baris itu:
+
+| Tulisannya | Yang perlu dilakukan |
+|---|---|
+| `` `paid` failed `` | perbaiki [`paid`](#paid) lebih dulu |
+| `no reconciliation route in latih.toml` | hapus tanda `#` di depan `reconcile_path`, dan tambahkan route itu |
+| `the create route failed` atau `answered HTTP ...` | jalankan aplikasi Anda, dan periksa `app_url` dan `create_path` di `latih.toml` |
+| `the create route did not make this order through Latih` | arahkan aplikasi Anda ke `http://127.0.0.1:8520` sebagai penyedia |
+
+## "warning"
+
+Aplikasi menolak callback itu, tetapi dengan kode yang berbeda dari yang ditentukan SNAP. Barisnya menampilkan keduanya. Pemeriksaan tidak dianggap gagal, tetapi penyedia bisa mengartikan jawaban Anda secara berbeda.

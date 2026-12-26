@@ -1,5 +1,7 @@
 # Latih
 
+[Bahasa Indonesia](README.id.md)
+
 Practise Indonesian payments before going live: dynamic QRIS, virtual accounts, e-wallet and transfers, including the callbacks that go wrong. It needs no bank account.
 
 Try it in your browser: **https://straventa.github.io/latih/**
@@ -17,6 +19,7 @@ Try it in your browser: **https://straventa.github.io/latih/**
 
 You need Rust (`rust-toolchain.toml` picks the version). In a clone of this repository:
 
+<!-- doc: as (cd "$CLONE" && cargo install --debug --locked --path crates/latih --root "$LATIH_DOCS/installed" --no-track) && export PATH="$LATIH_DOCS/installed/bin:$PATH" -->
 ```sh
 cargo install --locked --path crates/latih
 ```
@@ -40,8 +43,11 @@ latih init
 
 It writes `latih.toml` and `.latih/`, and prints where the values your app needs are. Then open `latih.toml` and remove the `#` before `reconcile_path`.
 
+<!-- doc: also sed -i.bak 's/^# reconcile_path/reconcile_path/' latih.toml -->
+
 ### 2. Start an app with a bug in it
 
+<!-- doc: background http://127.0.0.1:3000 -->
 ```sh
 BREAK=dedupe-external-id node $LATIH/examples/node-receiver/server.mjs
 ```
@@ -50,6 +56,7 @@ BREAK=dedupe-external-id node $LATIH/examples/node-receiver/server.mjs
 
 In a second terminal, in the same folder:
 
+<!-- doc: exit 1 -->
 ```console
 $ latih check
   pass         paid               2005200, 1 credit
@@ -75,14 +82,31 @@ TEST - NOT A PAYMENT
 
 Stop the app, start it again without `BREAK`, and no scenario fails. To try HMAC callbacks, set `signing = "hmac"` in `latih.toml` and start the app with `LATIH_SIGNING=hmac`.
 
+<!-- doc: stop -->
+<!-- doc: also
+node "$LATIH/examples/node-receiver/server.mjs" >app.log & app=$!
+trap 'kill $app' EXIT
+curl -s -o /dev/null --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:3000
+for product in qris va ewallet transfer; do latih check --product $product; done
+latih check --format json >/dev/null
+kill $app; wait $app || true
+sed -i.bak 's/^signing = .*/signing = "hmac"/' latih.toml
+LATIH_SIGNING=hmac node "$LATIH/examples/node-receiver/server.mjs" >app.log & app=$!
+curl -s -o /dev/null --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:3000
+latih check
+-->
+
 `--product va`, `ewallet` or `transfer` tests the other callbacks. `--format json` or `junit` is for CI. Exit code 0: all passed or skipped on purpose. 1: a check failed. 2: Latih could not run, or something was not checked.
 
-### 4. Add the test routes to your own app
+### 4. Add Latih to your own app
+
+The guides go through it step by step: [Express](docs/guides/express.md) or [Laravel](docs/guides/laravel.md). Then [run it in GitHub Actions](docs/guides/github-actions.md) and [fix a failed check](docs/guides/fix-failed-checks.md).
 
 `latih check` needs two routes that must **never** be in a production build: one makes an unpaid order, one says how often it was credited. A third, optional one asks your app to query the status. `latih check --help` gives their exact JSON, and the example app shows them. Then set `app_url` and the paths in `latih.toml`. If your callbacks are on other paths, name them under `[callback_urls]`.
 
 ### 5. Act as the provider
 
+<!-- doc: background http://127.0.0.1:8520 -->
 ```console
 $ latih up
 Latih listens on http://127.0.0.1:8520
@@ -111,6 +135,23 @@ $ curl -s http://127.0.0.1:8520/_latih/command -H 'Content-Type: application/jso
 
 Put the request in a file as it was sent: the request line, such as `POST /v1.0/qr/qr-mpm-query`, the headers, an empty line and the body. For HMAC the headers include `Authorization: Bearer <token>`. Put the secret in an environment variable or a file:
 
+<!-- doc: stop -->
+<!-- doc: also
+export SECRET=test-only-secret
+node -e '
+  const { createHash, createHmac } = require("node:crypto");
+  const body = "{ \"originalReferenceNo\": \"1\" }";
+  const hash = createHash("sha256").update(body).digest("hex");
+  const text = `POST:/v1.0/qr/qr-mpm-query:test-token:${hash}:2026-01-15T10:00:00+07:00`;
+  const signature = createHmac("sha512", process.env.SECRET).update(text).digest("base64");
+  process.stdout.write(`POST /v1.0/qr/qr-mpm-query
+Authorization: Bearer test-token
+X-TIMESTAMP: 2026-01-15T10:00:00+07:00
+X-SIGNATURE: ${signature}
+
+${body}`);' >request.txt
+-->
+<!-- doc: exit 1 -->
 ```console
 $ latih explain --request request.txt --secret-env SECRET
 the body was hashed with its whitespace; minify it before hashing
@@ -120,6 +161,7 @@ TEST - NOT A PAYMENT
 
 The exit code is 0 when the signature is right, 1 when it is wrong and 2 when it could not be checked. `latih explain --help` lists the other ways to give the request and the key.
 
+<!-- doc: part docker -->
 ## In a container
 
 Build the image in your clone. Run the other commands in an empty folder for your settings:
@@ -128,12 +170,21 @@ Build the image in your clone. Run the other commands in an empty folder for you
 docker build -t latih /path/to/your/clone
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/data latih init
 export LATIH_TOKEN="$(openssl rand -hex 16)"
+```
+
+<!-- doc: background http://127.0.0.1:8520 -->
+```sh
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/data -e LATIH_TOKEN \
     -p 127.0.0.1:8520:8520 latih
 ```
 
-The `/_latih` routes then need `Authorization: Bearer $LATIH_TOKEN`; the page asks for the token. Run `scripts/build-web.sh` before `docker build` to have the page in the image. To call an app on your computer, set `app_url = "http://host.docker.internal:3000"` in `latih.toml` and add `up --bind 0.0.0.0 --allow-target host.docker.internal` after the image name. On Linux, also add `--add-host host.docker.internal:host-gateway` to that command, and let your app listen on an address the container can reach.
+The `/_latih` routes then need `Authorization: Bearer $LATIH_TOKEN`; the page asks for the token.
 
+<!-- doc: also curl -sf -o /dev/null -H "Authorization: Bearer $LATIH_TOKEN" http://127.0.0.1:8520/_latih/view -->
+<!-- doc: stop -->
+Run `scripts/build-web.sh` before `docker build` to have the page in the image. To call an app on your computer, set `app_url = "http://host.docker.internal:3000"` in `latih.toml` and add `up --bind 0.0.0.0 --allow-target host.docker.internal` after the image name. On Linux, also add `--add-host host.docker.internal:host-gateway` to that command, and let your app listen on an address the container can reach.
+
+<!-- doc: part -->
 ## Libraries
 
 To verify callbacks, sign requests and reuse tokens in your own app. None is published to a package registry; each README says how to use it from a clone.

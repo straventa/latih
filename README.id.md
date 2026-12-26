@@ -1,0 +1,103 @@
+# Latih
+
+[English](README.md)
+
+Berlatih menerima pembayaran Indonesia sebelum go-live: QRIS dinamis, virtual account, e-wallet, dan transfer, termasuk callback yang bermasalah. Tidak perlu rekening bank.
+
+Coba di browser: **https://straventa.github.io/latih/**
+
+**TEST - NOT A PAYMENT (ini uji coba, bukan pembayaran). Tidak ada uang yang berpindah. Tidak resmi, tidak terkait dengan ASPI atau bank mana pun.** Masih tahap awal.
+
+| Perintah | Fungsinya |
+|---|---|
+| `latih init` | membuat kunci uji coba, secret, dan `latih.toml` |
+| `latih check` | mengirim callback yang benar dan yang salah ke aplikasi Anda, lalu melaporkan lulus atau gagal |
+| `latih explain` | menjelaskan mengapa sebuah signature salah |
+| `latih up` | menjadi penyedia pembayaran di komputer Anda |
+
+Halaman ini adalah ringkasan. Penjelasan lengkapnya ada di [README berbahasa Inggris](README.md).
+
+## Panduan
+
+- [Menambahkan Latih ke aplikasi Express](docs/guides/id/express.md)
+- [Menambahkan Latih ke aplikasi Laravel](docs/guides/id/laravel.md)
+- [Menjalankan `latih check` di GitHub Actions](docs/guides/id/github-actions.md)
+- [Memperbaiki pemeriksaan yang gagal](docs/guides/id/fix-failed-checks.md)
+
+## Memasang dari kode sumber
+
+Anda perlu Rust (versinya ditentukan oleh `rust-toolchain.toml`). Di dalam hasil clone repositori ini:
+
+```sh
+cargo install --locked --path crates/latih
+```
+
+Untuk halaman web `latih up`, jalankan `scripts/build-web.sh` sebelum `cargo install`; ini perlu Node 22.12 atau lebih baru. Tanpa itu, `latih up` menampilkan halaman sederhana, dan yang lainnya tetap berfungsi.
+
+## Lima menit
+
+Bagian ini memakai aplikasi contoh di [`examples/node-receiver`](examples/node-receiver), yang perlu Node 20 atau lebih baru. Isi `LATIH` dengan folder hasil clone Anda, di setiap terminal yang dipakai:
+
+```sh
+export LATIH=/path/to/your/clone
+```
+
+Buat kunci uji coba:
+
+```sh
+mkdir demo && cd demo
+latih init
+```
+
+Buka `latih.toml` dan hapus tanda `#` di depan `reconcile_path`. Lalu jalankan aplikasi yang sengaja punya bug:
+
+```sh
+BREAK=dedupe-external-id node $LATIH/examples/node-receiver/server.mjs
+```
+
+Di terminal kedua, di folder yang sama, periksa:
+
+```console
+$ latih check
+  pass         paid               2005200, 1 credit
+  pass         bad-signature      4015200, 0 credits
+  pass         missing-signature  4005202, 0 credits
+  pass         tampered-body      4015200, 0 credits
+  pass         wrong-path         4015200, 0 credits
+  pass         wrong-amount       4045213, 0 credits
+  pass         not-paid           2005200, 0 credits
+  pass         duplicate-same-id  2005200, 1 credit
+  FAIL         duplicate-new-id   expected 1 credit, got 2
+               Make originalReferenceNo unique, not X-EXTERNAL-ID.
+  pass         concurrent         2005200, 1 credit
+  pass         reordered          2005200, 1 credit
+  skipped      forged-token       only for HMAC callbacks
+  FAIL         late               expected 1 credit, got 2
+               Credit once, whether the query or the callback tells you first.
+  pass         dropped            1 credit
+
+2 failed, 0 not checked. Unofficial test, not an ASPI or bank result.
+TEST - NOT A PAYMENT
+```
+
+Hentikan aplikasi itu, jalankan lagi tanpa `BREAK`, dan tidak ada lagi yang gagal. `--product va`, `ewallet`, atau `transfer` menguji callback lainnya.
+
+## Mengapa signature saya salah?
+
+Simpan request ke sebuah file persis seperti saat dikirim: baris request, misalnya `POST /v1.0/qr/qr-mpm-query`, lalu header, satu baris kosong, dan body. Untuk HMAC, header-nya termasuk `Authorization: Bearer <token>`. Simpan secret di environment variable atau file:
+
+```console
+$ latih explain --request request.txt --secret-env SECRET
+the body was hashed with its whitespace; minify it before hashing
+Expected string to sign: POST:/v1.0/qr/qr-mpm-query:[hidden]:9afeb0f2b203f254312ec8ded441d0318b7c34c57f8695ede42d2215a30c0960:2026-01-15T10:00:00+07:00
+TEST - NOT A PAYMENT
+```
+
+## Batasan
+
+- Latih mengikuti dokumen SNAP yang terbuka untuk umum. Belum ada penyedia atau bank yang memeriksanya, dan belum ada callback asli yang dibandingkan. Lulus di sini bukan sertifikasi.
+- Tanpa TLS. Latih hanya memanggil alamat `http`, dan hanya di komputer ini kecuali Anda menyebut host lain dengan `--allow-target`.
+- `latih up` menyimpan semuanya di memori.
+- Isi QR diawali `LATIH-TEST-`. Tidak ada dompet digital yang bisa membayarnya.
+
+Lisensi: Apache 2.0.

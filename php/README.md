@@ -68,7 +68,7 @@ The first argument of `ack` and `reject` is the service code of the callback you
 
 ## Laravel
 
-Give the library the raw body, `$request->getContent()`, not `$request->all()` or `$request->json()`. Put the route where CSRF protection does not apply, such as `routes/api.php`. The signed path includes any prefix, such as `/api`, so give the provider the full address. This example has not been run here.
+Give the library the raw body, `$request->getContent()`, not `$request->all()` or `$request->json()`. Put the route where CSRF protection does not apply, such as `routes/api.php`. The signed path includes any prefix, such as `/api`, so give the provider the full address. [The Laravel guide](../docs/guides/laravel.md) goes through a whole app, step by step.
 
 ```php
 use Illuminate\Http\Request;

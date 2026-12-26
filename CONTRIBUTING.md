@@ -28,6 +28,17 @@ It builds the web pages; runs their unit and browser tests; type checks, tests a
 
 It does not run the libraries in other languages. After a change to one of them, to `spec/` or to the command, run `node/check.sh`, `go/check.sh`, `java/check.sh` and `php/check.sh`. Each says at its top what it needs.
 
+## The README and the guides
+
+Every command and code block in `README.md` and `docs/guides/` is run as a reader would run it. After a change to one of them, or to the command:
+
+```sh
+cargo build -p latih
+node scripts/check-docs.mjs pages readme express laravel docker
+```
+
+`laravel` and `docker` need Docker, and ports 3000 and 8520 must be free. The top of the script explains the `<!-- doc: ... -->` comments. `docs/guides/id/` and `README.id.md` are the Indonesian translations: change them in the same commit, with the same code.
+
 ## Rules for changes
 
 - No `unsafe` code. Input from another program must never cause a panic.

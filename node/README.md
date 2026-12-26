@@ -63,7 +63,8 @@ createServer(async (req, res) => {
 ```
 
 With Express, take the raw body with `express.raw({ type: "*/*" })` and pass
-`req.originalUrl` as the path.
+`req.originalUrl` as the path. [The Express guide](../docs/guides/express.md) goes
+through a whole app, step by step.
 
 `ack` and `reject` take the service code of the callback: `52` QRIS, `25`
 virtual account payment, `24` virtual account inquiry, `56` e-wallet. A transfer
