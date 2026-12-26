@@ -145,6 +145,15 @@ impl Core {
         self.random("reference", 20)
     }
 
+    /// 12 digits for a virtual account number the app did not choose.
+    pub fn customer_no(&mut self) -> String {
+        let text = self.random("customer", 40);
+        let number = text.bytes().fold(0u64, |n, byte| {
+            n.wrapping_mul(131).wrapping_add(u64::from(byte))
+        });
+        format!("{:012}", number % 1_000_000_000_000)
+    }
+
     /// A token that no list holds, as `issue_token` would make one.
     pub fn unissued_token(&mut self) -> String {
         format!("{TOKEN_PREFIX}{}", self.random("token", 40))

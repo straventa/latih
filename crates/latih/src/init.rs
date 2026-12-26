@@ -34,12 +34,6 @@ port = 8520
 # "/v1.0/qr/qr-mpm-notify" = "http://127.0.0.1:3000/payments/notify"
 "#;
 
-fn random() -> Result<[u8; 32], String> {
-    let mut bytes = [0; 32];
-    getrandom::fill(&mut bytes).map_err(|_| "the system gave no random numbers")?;
-    Ok(bytes)
-}
-
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -89,7 +83,6 @@ pub fn run() -> Result<(), String> {
         (".gitignore", "*\n".to_string()),
         (CLIENT_ID, format!("{client_id}\n")),
         (CLIENT_SECRET, format!("{}\n", hex(&random()?))),
-        (SEED, format!("{}\n", hex(&random()?))),
         (APP_PRIVATE, app_private),
         (APP_PUBLIC, app_public),
         (PROVIDER_PRIVATE, provider_private),

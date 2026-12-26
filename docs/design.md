@@ -52,7 +52,7 @@ impl Sandbox {
 - `Sandbox` can be saved and loaded with serde. The hosted sandbox stores it that way.
 - `set_config` is not a `Command`, so a screen cannot set keys by accident. It drops the app's access token.
 - `Command::Sample { product }` makes a payment of 25,000 rupiah without an app calling Latih. The screens of `latih up` and the hosted sandbox use it.
-- `Config` holds the keys, a 32-byte seed, the callback address, the hosts an app may name as a callback address, the status of an accepted transfer and the limits. Tokens and references come from HMAC(seed, counter): repeatable in a test, impossible to guess from outside.
+- `Config` holds the keys, a 32-byte seed, the callback address, the hosts an app may name as a callback address, the status of an accepted transfer and the limits. Tokens and references come from HMAC(seed, counter): repeatable in a test, impossible to guess from outside. The command and the pages make a new seed at each start, so that an app which keeps its orders never gets a reference twice.
 - The simulated clock is `now` plus an offset. `Command::AdvanceClock` changes the offset, up to 10 years.
 - The real clock, not the simulated one, is used for what involves a real party: the timestamp of the token request to the app, the 60 seconds a call may stay unanswered, and the limits for each minute.
 - Every list has a maximum length and drops its oldest entry. Calls in flight also have a maximum: the rest wait.

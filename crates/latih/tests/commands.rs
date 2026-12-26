@@ -21,12 +21,7 @@ fn init_keeps_its_files_private_and_never_overwrites() {
             meta.permissions().mode() & 0o777
         };
         assert_eq!(mode(".latih"), 0o700);
-        for file in [
-            "client_secret",
-            "seed",
-            "app_private.pem",
-            "provider_private.pem",
-        ] {
+        for file in ["client_secret", "app_private.pem", "provider_private.pem"] {
             assert_eq!(mode(&format!(".latih/{file}")), 0o600, "{file}");
         }
     }

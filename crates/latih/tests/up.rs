@@ -37,3 +37,23 @@ fn a_demo_order_is_paid_with_hmac_while_an_app_is_set() {
     };
     assert_eq!(callback["outcome"], "succeeded", "{callback}");
 }
+
+#[test]
+fn a_restart_gives_no_reference_a_second_time() {
+    let dir = folder("restart");
+    init(&dir, &[]);
+    let numbers = || {
+        let (_latih, port) = up(&dir);
+        let make = |request: Value| post(port, "/_latih/demo", &request).1["body"].clone();
+        let qris = make(json!({ "type": "create_qris", "amount": "10000.00" }));
+        let va = make(json!({ "type": "create_va", "amount": "10000.00" }));
+        let qris: Value = serde_json::from_str(qris.as_str().unwrap()).unwrap();
+        let va: Value = serde_json::from_str(va.as_str().unwrap()).unwrap();
+        let account = va["virtualAccountData"]["virtualAccountNo"].clone();
+        assert!(account.is_string(), "{va}");
+        (qris["referenceNo"].clone(), account)
+    };
+    let (first, second) = (numbers(), numbers());
+    assert_ne!(first.0, second.0);
+    assert_ne!(first.1, second.1);
+}

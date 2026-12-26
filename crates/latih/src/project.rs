@@ -10,7 +10,6 @@ use std::path::{Path, PathBuf};
 pub const KEY_DIR: &str = ".latih";
 pub const CLIENT_ID: &str = "client_id";
 pub const CLIENT_SECRET: &str = "client_secret";
-pub const SEED: &str = "seed";
 pub const PROVIDER_PRIVATE: &str = "provider_private.pem";
 pub const PROVIDER_PUBLIC: &str = "provider_public.pem";
 pub const OTHER_PRIVATE: &str = "other_private.pem";
@@ -83,8 +82,6 @@ impl Project {
     /// The provider's settings. `public_url` is where Latih itself is reached,
     /// and `allow_target` the hosts callbacks may go to besides loopback.
     pub fn config(&self, public_url: String, allow_target: &[String]) -> Result<Config, String> {
-        let seed = self.secret(SEED)?;
-        let seed = hex(&seed).ok_or("the seed in .latih/ is not 64 hex digits")?;
         let app_public = match &self.settings.app_public_key {
             Some(path) => read(&self.dir.join(path))?,
             None => self.secret(APP_PUBLIC)?,
@@ -95,7 +92,9 @@ impl Project {
             app_public,
             self.secret(PROVIDER_PRIVATE)?,
             self.secret(OTHER_PRIVATE)?,
-            seed,
+            // New at each start: an app that keeps its orders must never get a
+            // reference number a second time.
+            random()?,
         );
         config.callback_signing = self.settings.signing;
         config.callback_base_url = self.settings.app_url.clone();
@@ -122,13 +121,8 @@ impl Project {
     }
 }
 
-fn hex(text: &str) -> Option<[u8; 32]> {
-    let mut out = [0; 32];
-    if text.len() != 64 || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-    for (byte, pair) in out.iter_mut().zip(text.as_bytes().chunks(2)) {
-        *byte = u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()?;
-    }
-    Some(out)
+pub fn random() -> Result<[u8; 32], String> {
+    let mut bytes = [0; 32];
+    getrandom::fill(&mut bytes).map_err(|_| "the system gave no random numbers")?;
+    Ok(bytes)
 }

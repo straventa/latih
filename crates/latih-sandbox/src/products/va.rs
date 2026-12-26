@@ -598,7 +598,7 @@ impl State {
         let customer = match given {
             Some(customer) if digits(customer, 20) => customer.to_string(),
             Some(_) => return Err(BAD_FORMAT),
-            None => format!("{:012}", core.next_number()),
+            None => core.customer_no(),
         };
         let joined = format!("{}{customer}", partner.trim_start());
         if account.is_some_and(|a| a.trim_start() != joined) {
