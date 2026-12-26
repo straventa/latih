@@ -6,6 +6,8 @@ export const SITE = `http://127.0.0.1:${port}/latih/`;
 export const LOCAL = `http://127.0.0.1:${port + 1}/`;
 export const HOSTED = `http://127.0.0.1:${port + 2}/s/abc/`;
 
+const PAYMENTS = /(site|negative)\.spec\.ts/;
+
 export default defineConfig({
   testDir: "tests/e2e",
   outputDir: "test-results",
@@ -13,7 +15,13 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   workers: 3,
   reporter: [["list"]],
-  use: { ...devices["Desktop Chrome"], locale: "en-US", trace: "retain-on-failure" },
+  use: { locale: "en-US", trace: "retain-on-failure" },
+  // The payments and their failures in each engine; the rest in Chromium.
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    { name: "firefox", use: { ...devices["Desktop Firefox"] }, testMatch: PAYMENTS },
+    { name: "webkit", use: { ...devices["Desktop Safari"] }, testMatch: PAYMENTS },
+  ],
   webServer: (
     [
       ["dist-site", port, "/latih/", SITE],

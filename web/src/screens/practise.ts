@@ -72,6 +72,16 @@ export const practise: Screen = (main, app) => {
     void state.run({ ...command, ...fault });
   }
 
+  function pressPhone(command: Command): void {
+    const field = main.querySelector('[data-k="pay-amount"]');
+    const bad = command.action === "pay" && field && chosen.phone.typed.trim() && !snapAmount(chosen.phone.typed);
+    chosen.phone.error = bad ? t("amountBad") : "";
+    if (!bad) return press(command);
+    draw();
+    announce(t("amountBad"));
+    main.querySelector<HTMLElement>('[data-k="pay-amount"]')!.focus();
+  }
+
   async function create(): Promise<void> {
     state.commandError = null;
     amountError = demo && !snapAmount(chosen.amount) ? t("amountBad") : "";
@@ -281,7 +291,7 @@ export const practise: Screen = (main, app) => {
       { className: "card", attrs: { "data-region": "customer" } },
       h("h2", {}, t("customerSees")),
       payments.length > 1 ? picker(payments, current) : null,
-      phone(current, press, chosen.phone, payPage),
+      phone(current, pressPhone, chosen.phone, payPage),
     );
     return [
       createForm(!waiting),

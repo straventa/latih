@@ -13,7 +13,8 @@ test("money is written as rupiah", () => {
   assert.equal(rupiah(0), "Rp\u00a00");
   assert.equal(hundredths("25000.00"), 2500000);
   assert.equal(snapAmount("25.000"), "25000.00");
-  for (const bad of ["", "0", "-5", "12,5", "abc", "99999999999"]) assert.equal(snapAmount(bad), null, bad);
+  assert.equal(snapAmount(" 1.250.000 "), "1250000.00");
+  for (const bad of ["", "0", "-5", "12,5", "abc", "99999999999", "25000.00", "1.5", "1.0000", ".500"]) assert.equal(snapAmount(bad), null, bad);
 });
 
 test("a time is shown in Jakarta", () => {

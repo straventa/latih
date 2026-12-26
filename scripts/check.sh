@@ -1,6 +1,6 @@
 #!/bin/sh
 # The checks that every change must pass. Needs openssl and Node on PATH, and the
-# Chromium of Playwright: `cd web && npx playwright install chromium`.
+# browsers of Playwright: `cd web && npx playwright install chromium firefox webkit`.
 set -eu
 cd "$(dirname "$0")/.."
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}"

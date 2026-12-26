@@ -53,7 +53,7 @@ export const PAYS = ["pay", "approve", "complete"];
 export type Press = (command: Command) => void;
 
 /** `typed` holds the amount typed for a payment of any amount. */
-export type PhoneState = { typed: string };
+export type PhoneState = { typed: string; error?: string };
 
 /** The buttons of the actions the simulator allows on this payment now. */
 function actions(payment: Payment, press: Press, state: PhoneState, only?: string[]): HTMLElement {
@@ -68,7 +68,13 @@ function actions(payment: Payment, press: Press, state: PhoneState, only?: strin
         const amount = action === "pay" ? snapAmount(state.typed) : null;
         press(amount ? { ...command, amount } : command);
       };
-      return button(`act-${action}`, t(key), send, PAYS.includes(action) ? "accent" : "ghost");
+      return button(`act-${action}`, t(key), send, PAYS.includes(action) ? "accent" : "ghost", {
+        // The second click of a double click would press what takes the place of
+        // this button, such as Refund after Approve.
+        onclick: (event) => {
+          if (event.detail < 2) send();
+        },
+      });
     }),
   );
 }
@@ -130,7 +136,7 @@ function virtualAccount(payment: Payment, state: PhoneState): Child[] {
         )
       : null,
     statusPill(payment.status),
-    anyAmount ? field(t("payAmount"), typed, t("payAmountHint")) : null,
+    anyAmount ? field(t("payAmount"), typed, t("payAmountHint"), state.error) : null,
   ];
 }
 

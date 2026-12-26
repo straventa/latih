@@ -18,7 +18,7 @@ It adds `Signed-off-by: Your Name <you@example.com>` and says that you may give 
 
 ## Run the tests
 
-You need Rust (`rust-toolchain.toml` picks the tools), `openssl` and Node 24 on `PATH`, and the Chromium of Playwright (`cd web && npm ci && npx playwright install chromium`).
+You need Rust (`rust-toolchain.toml` picks the tools), `openssl` and Node 24 on `PATH`, and the browsers of Playwright (`cd web && npm ci && npx playwright install chromium firefox webkit`).
 
 ```sh
 scripts/check.sh
