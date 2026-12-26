@@ -22,7 +22,9 @@ test.beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "latih-real-"));
 });
 
-test.afterEach(async () => {
+test.afterEach(async ({ page }) => {
+  // It still asks the servers for news, and a cut-off answer is a console error.
+  await page.close();
   for (const child of running.splice(0)) {
     const ended = new Promise((done) => child.once("exit", done));
     // The whole group: wrangler starts processes of its own.
