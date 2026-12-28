@@ -10,12 +10,10 @@ Anda perlu Laravel 13 dengan database, dan `latih` yang [sudah dipasang](../../.
 
 ## 1. Pasang library
 
-`straventa/latih-snap` memverifikasi callback dan menandatangani request. Library ini belum ada di Packagist, jadi ambil kodenya dengan `git clone --branch v0.1.1 https://github.com/straventa/latih` dan arahkan Composer ke hasil clone itu. Di folder aplikasi Anda:
+`straventa/latih-snap` memverifikasi callback dan menandatangani request. Di folder aplikasi Anda:
 
 ```sh
-export LATIH=/path/to/your/clone
-composer config repositories.latih path $LATIH/php
-composer require straventa/latih-snap:@dev
+composer require straventa/latih-snap
 ```
 
 ## 2. Buat kunci uji coba

@@ -4,7 +4,7 @@
 
 With this workflow, a change that breaks your payment callback fails the build. It needs no account, no secret and no bank: the keys are made new in each run.
 
-It uses the app and the `latih-setup.sh` of [the Express guide](express.md). Commit `latih-setup.sh`, `vendor/` and `package-lock.json`, but not `.latih/`, `latih.toml` or `.env.latih`.
+It uses the app and the `latih-setup.sh` of [the Express guide](express.md). Commit `latih-setup.sh` and `package-lock.json`, but not `.latih/`, `latih.toml` or `.env.latih`.
 
 <!-- doc: also
 # The keys are made again, as on a new computer.
@@ -22,8 +22,8 @@ permissions:
 
 env:
   # Change both together. The checksum is in SHA256SUMS on the release page.
-  LATIH_VERSION: v0.1.0
-  LATIH_SHA256: 70c242dcf73b4b5632da65e1567d34474d06f543289a01cabe8c84289c11a6c5
+  LATIH_VERSION: v0.1.1
+  LATIH_SHA256: 4de4478a03f03b58fc7ed69e2f9da52f071f4bd871e75061564dd2b1dbaaf3ae
 
 jobs:
   latih:
@@ -83,16 +83,8 @@ Run it once for each product your app takes, for example:
 
 ## Laravel
 
-The build needs its own copy of the library, because the folder of your clone is not there. In [your app](laravel.md), run this once, then commit `packages/`, `composer.json` and `composer.lock`:
-
 <!-- doc: part laravel -->
-```sh
-mkdir -p packages && cp -R "$LATIH/php" packages/latih-snap
-composer config repositories.latih path packages/latih-snap
-composer update straventa/latih-snap
-```
-
-In the workflow, use these steps in place of `setup-node` and those from `npm ci` to `check the callbacks`. Put them after `install latih`:
+For [a Laravel app](laravel.md), use these steps in place of `setup-node` and those from `npm ci` to `check the callbacks`. Put them after `install latih`:
 
 <!-- doc: also rm -rf .latih latih.toml latih.toml.bak .env vendor database/database.sqlite -->
 <!-- doc: steps -->

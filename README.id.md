@@ -23,7 +23,7 @@ Halaman ini adalah ringkasan. Penjelasan lengkapnya ada di [README berbahasa Ing
 - [Menambahkan Latih ke aplikasi Laravel](docs/guides/id/laravel.md)
 - [Menjalankan `latih check` di GitHub Actions](docs/guides/id/github-actions.md)
 - [Memperbaiki pemeriksaan yang gagal](docs/guides/id/fix-failed-checks.md)
-- [Callback per penyedia, tidak resmi](docs/providers.id.md)
+- [Callback per penyedia, tidak resmi](docs/providers.id.md) (lebih baru dari v0.1.1: [pasang dari kode sumber](#dari-kode-sumber))
 
 ## Memasang
 
@@ -35,14 +35,14 @@ case "$(uname -sm)" in
   "Linux x86_64") name=linux-x86_64 ;;
   "Linux aarch64") name=linux-arm64 ;;
 esac
-curl -fLO "https://github.com/straventa/latih/releases/download/v0.1.0/latih-v0.1.0-$name.tar.gz"
-tar -xzf "latih-v0.1.0-$name.tar.gz" latih
+curl -fLO "https://github.com/straventa/latih/releases/download/v0.1.1/latih-v0.1.1-$name.tar.gz"
+tar -xzf "latih-v0.1.1-$name.tar.gz" latih
 ```
 
 Untuk memastikan file ini memang dibangun oleh repositori ini, dengan [GitHub CLI](https://cli.github.com):
 
 ```sh
-gh attestation verify "latih-v0.1.0-$name.tar.gz" --repo straventa/latih
+gh attestation verify "latih-v0.1.1-$name.tar.gz" --repo straventa/latih
 ```
 
 Lalu pindahkan perintahnya ke folder yang ada di `PATH`:
@@ -52,7 +52,7 @@ sudo mkdir -p /usr/local/bin && sudo mv latih /usr/local/bin/
 latih --version
 ```
 
-Semua file dan checksum-nya ada di [halaman rilis](https://github.com/straventa/latih/releases/tag/v0.1.0). File yang diunduh lewat browser bisa diblokir oleh macOS, karena tidak punya tanda tangan Apple; file dari `curl` tidak.
+Semua file dan checksum-nya ada di [halaman rilis](https://github.com/straventa/latih/releases/tag/v0.1.1). File yang diunduh lewat browser bisa diblokir oleh macOS, karena tidak punya tanda tangan Apple; file dari `curl` tidak.
 
 ### Dari kode sumber
 
@@ -66,7 +66,7 @@ Untuk halaman web `latih up`, jalankan `scripts/build-web.sh` sebelum `cargo ins
 
 ## Lima menit
 
-Bagian ini memakai aplikasi contoh di [`examples/node-receiver`](examples/node-receiver), yang perlu Node 20 atau lebih baru. Kalau Anda memasang dari file rilis, ambil dulu kodenya: `git clone --branch v0.1.0 https://github.com/straventa/latih`. Isi `LATIH` dengan folder hasil clone Anda, di setiap terminal yang dipakai:
+Bagian ini memakai aplikasi contoh di [`examples/node-receiver`](examples/node-receiver), yang perlu Node 20 atau lebih baru. Kalau Anda memasang dari file rilis, ambil dulu kodenya: `git clone --branch v0.1.1 https://github.com/straventa/latih`. Isi `LATIH` dengan folder hasil clone Anda, di setiap terminal yang dipakai:
 
 ```sh
 export LATIH=/path/to/your/clone

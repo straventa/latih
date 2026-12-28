@@ -16,8 +16,8 @@ const INSTALL = `case "$(uname -sm)" in
   "Linux x86_64") name=linux-x86_64 ;;
   "Linux aarch64") name=linux-arm64 ;;
 esac
-curl -fLO "${REPOSITORY}/releases/download/v0.1.0/latih-v0.1.0-$name.tar.gz"
-tar -xzf "latih-v0.1.0-$name.tar.gz" latih
+curl -fLO "${REPOSITORY}/releases/download/v0.1.1/latih-v0.1.1-$name.tar.gz"
+tar -xzf "latih-v0.1.1-$name.tar.gz" latih
 sudo mkdir -p /usr/local/bin && sudo mv latih /usr/local/bin/`;
 const DOES: Key[] = ["doesQris", "doesVa", "doesDebit", "doesTransfer", "doesFaults"];
 const NOT: Key[] = ["notMoney", "notCertified", "notChecked", "notLive"];

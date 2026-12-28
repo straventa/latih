@@ -6,7 +6,14 @@ Unofficial, not related to ASPI or any bank. No provider or bank has checked it.
 
 ## Install
 
-It is on Maven Central. Add the dependency:
+It is not on Maven Central yet. Put it in your local Maven repository from a clone:
+
+```sh
+git clone --branch v0.1.1 https://github.com/straventa/latih
+cd latih/java && mvn install -DskipTests
+```
+
+Then add the dependency:
 
 ```xml
 <dependency>

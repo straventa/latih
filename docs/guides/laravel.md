@@ -10,16 +10,14 @@ You need Laravel 13 with a database, and `latih` [installed](../../README.md#ins
 
 ## 1. Install the library
 
-`straventa/latih-snap` verifies callbacks and signs requests. It is not on Packagist yet, so get the code with `git clone --branch v0.1.1 https://github.com/straventa/latih` and point Composer at that clone. In the folder of your app:
+`straventa/latih-snap` verifies callbacks and signs requests. In the folder of your app:
 
 <!-- doc: also
 composer create-project --no-interaction --no-progress --prefer-dist laravel/laravel:^13.0 shop
 cd shop
 -->
 ```sh
-export LATIH=/path/to/your/clone
-composer config repositories.latih path $LATIH/php
-composer require straventa/latih-snap:@dev
+composer require straventa/latih-snap
 ```
 
 ## 2. Make the test keys

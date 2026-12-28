@@ -4,7 +4,7 @@
 
 Dengan workflow ini, perubahan yang merusak callback pembayaran akan menggagalkan build. Tidak perlu akun, secret, atau bank: kuncinya dibuat baru setiap kali berjalan.
 
-Workflow ini memakai aplikasi dan `latih-setup.sh` dari [panduan Express](express.md). Commit `latih-setup.sh`, `vendor/`, dan `package-lock.json`, tetapi jangan commit `.latih/`, `latih.toml`, atau `.env.latih`.
+Workflow ini memakai aplikasi dan `latih-setup.sh` dari [panduan Express](express.md). Commit `latih-setup.sh` dan `package-lock.json`, tetapi jangan commit `.latih/`, `latih.toml`, atau `.env.latih`.
 
 Simpan ini sebagai `.github/workflows/payments.yml`:
 
@@ -17,8 +17,8 @@ permissions:
 
 env:
   # Change both together. The checksum is in SHA256SUMS on the release page.
-  LATIH_VERSION: v0.1.0
-  LATIH_SHA256: 70c242dcf73b4b5632da65e1567d34474d06f543289a01cabe8c84289c11a6c5
+  LATIH_VERSION: v0.1.1
+  LATIH_SHA256: 4de4478a03f03b58fc7ed69e2f9da52f071f4bd871e75061564dd2b1dbaaf3ae
 
 jobs:
   latih:
@@ -77,15 +77,7 @@ Jalankan sekali untuk setiap produk yang dipakai aplikasi Anda, misalnya:
 
 ## Laravel
 
-Build perlu salinan library-nya sendiri, karena folder hasil clone Anda tidak ada di sana. Di [aplikasi Anda](laravel.md), jalankan ini sekali, lalu commit `packages/`, `composer.json`, dan `composer.lock`:
-
-```sh
-mkdir -p packages && cp -R "$LATIH/php" packages/latih-snap
-composer config repositories.latih path packages/latih-snap
-composer update straventa/latih-snap
-```
-
-Di workflow, pakai langkah-langkah ini sebagai pengganti `setup-node` dan langkah dari `npm ci` sampai `check the callbacks`. Letakkan setelah `install latih`:
+Untuk [aplikasi Laravel](laravel.md), pakai langkah-langkah ini sebagai pengganti `setup-node` dan langkah dari `npm ci` sampai `check the callbacks`. Letakkan setelah `install latih`:
 
 ```yaml
       - uses: shivammathur/setup-php@v2
