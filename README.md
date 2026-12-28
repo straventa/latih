@@ -45,9 +45,18 @@ latih --version
 
 Every file and its checksum are on the [release page](https://github.com/straventa/latih/releases/tag/v0.1.1). A file downloaded with a browser may be blocked by macOS, as it has no Apple signature; one from `curl` is not.
 
+### With Rust
+
+For any other computer; not tested on Windows. You need Rust 1.88 or newer. It builds Latih with its web page, which takes a few minutes:
+
+<!-- doc: skip it installs the last release, not this code; the source install below is run -->
+```sh
+cargo install latih --locked
+```
+
 ### From source
 
-For any other computer, or to change Latih. You need Rust (`rust-toolchain.toml` picks the version). In a clone of this repository:
+To change Latih, or to have what is newer than the last release. You need Rust (`rust-toolchain.toml` picks the version). In a clone of this repository:
 
 <!-- doc: as (cd "$CLONE" && cargo install --debug --locked --path crates/latih --root "$LATIH_DOCS/installed" --no-track) && export PATH="$LATIH_DOCS/installed/bin:$PATH" -->
 ```sh

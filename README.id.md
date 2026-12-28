@@ -54,9 +54,17 @@ latih --version
 
 Semua file dan checksum-nya ada di [halaman rilis](https://github.com/straventa/latih/releases/tag/v0.1.1). File yang diunduh lewat browser bisa diblokir oleh macOS, karena tidak punya tanda tangan Apple; file dari `curl` tidak.
 
+### Dengan Rust
+
+Untuk komputer lain; belum diuji di Windows. Anda perlu Rust 1.88 atau lebih baru. Latih dibangun bersama halaman web-nya, dan ini perlu beberapa menit:
+
+```sh
+cargo install latih --locked
+```
+
 ### Dari kode sumber
 
-Untuk komputer lain, atau untuk mengubah Latih. Anda perlu Rust (versinya ditentukan oleh `rust-toolchain.toml`). Di dalam hasil clone repositori ini:
+Untuk mengubah Latih, atau untuk memakai yang lebih baru dari rilis terakhir. Anda perlu Rust (versinya ditentukan oleh `rust-toolchain.toml`). Di dalam hasil clone repositori ini:
 
 ```sh
 cargo install --locked --path crates/latih

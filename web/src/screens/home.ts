@@ -19,6 +19,13 @@ esac
 curl -fLO "${REPOSITORY}/releases/download/v0.1.1/latih-v0.1.1-$name.tar.gz"
 tar -xzf "latih-v0.1.1-$name.tar.gz" latih
 sudo mkdir -p /usr/local/bin && sudo mv latih /usr/local/bin/`;
+const INSTALL_CARGO = "cargo install latih --locked";
+const LIBRARIES = [
+  ["Node", "npm install latih-snap"],
+  ["PHP", "composer require straventa/latih-snap"],
+  ["Go", "go get github.com/straventa/latih/go"],
+  ["Rust", "cargo add latih-core"],
+] as const;
 const DOES: Key[] = ["doesQris", "doesVa", "doesDebit", "doesTransfer", "doesFaults"];
 const NOT: Key[] = ["notMoney", "notCertified", "notChecked", "notLive"];
 
@@ -117,11 +124,24 @@ export const home: Screen = (main, app) => {
         "section",
         { className: "band" },
         h("h2", {}, t("installTitle")),
+        h("h3", {}, t("installDownload")),
         h("p", {}, t("installNote")),
         code(t("installTitle"), "install", INSTALL),
+        h("h3", {}, t("installCargo")),
+        h("p", {}, t("installCargoNote")),
+        code(t("installCargo"), "cargo", INSTALL_CARGO),
         h("p", {}, h("a", { href: REPOSITORY, attrs: { "data-k": "source" } }, t("sourceCode"))),
+        h("h3", {}, t("installFirst")),
         h("p", {}, t("installThen")),
         code(t("installTitle"), "first", "latih init\nlatih up"),
+      ),
+      h(
+        "section",
+        { className: "band" },
+        h("h2", {}, t("librariesTitle")),
+        h("p", {}, t("librariesNote")),
+        LIBRARIES.flatMap(([language, line]) => [h("h3", {}, language), code(language, `library-${language}`, line)]),
+        h("p", {}, h("a", { href: `${REPOSITORY}/blob/main/java/README.md`, attrs: { "data-k": "java" } }, t("librariesJava"))),
       ),
       h("section", { className: "band" }, h("h2", {}, t("notTitle")), list(NOT)),
     );
