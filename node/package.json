@@ -1,6 +1,6 @@
 {
   "name": "latih-snap",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Verify SNAP BI payment callbacks, sign requests and reuse access tokens. Unofficial, not related to ASPI or any bank.",
   "license": "Apache-2.0",
   "repository": {

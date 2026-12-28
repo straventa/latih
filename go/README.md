@@ -9,7 +9,7 @@ Unofficial, not related to ASPI or any bank. No provider or bank has checked it.
 In your module:
 
 ```sh
-go get github.com/straventa/latih/go@v0.1.1
+go get github.com/straventa/latih/go@v0.2.0
 ```
 
 ```go

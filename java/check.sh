@@ -42,7 +42,7 @@ for signing in rsa hmac; do
     mv latih.new latih.toml
 
     PORT="$port" LATIH_URL="http://127.0.0.1:$provider" LATIH_SIGNING="$signing" \
-        java -jar "$here/example/target/latih-snap-example-0.1.1.jar" >app.log 2>&1 &
+        java -jar "$here/example/target/latih-snap-example-0.2.0.jar" >app.log 2>&1 &
     app=$!
     tries=0
     until grep -q 'Started App' app.log; do

@@ -6,7 +6,7 @@
 
   <groupId>io.github.straventa</groupId>
   <artifactId>latih-snap</artifactId>
-  <version>0.1.1</version>
+  <version>0.2.0</version>
 
   <name>latih-snap</name>
   <description>Verify SNAP BI callbacks, sign requests and reuse access tokens. Unofficial, not related to ASPI or any bank.</description>

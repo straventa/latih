@@ -9,7 +9,7 @@ Unofficial, not related to ASPI or any bank. No provider or bank has checked it.
 It is not on Maven Central yet. Put it in your local Maven repository from a clone:
 
 ```sh
-git clone --branch v0.1.1 https://github.com/straventa/latih
+git clone --branch v0.2.0 https://github.com/straventa/latih
 cd latih/java && mvn install -DskipTests
 ```
 
@@ -19,7 +19,7 @@ Then add the dependency:
 <dependency>
   <groupId>io.github.straventa</groupId>
   <artifactId>latih-snap</artifactId>
-  <version>0.1.1</version>
+  <version>0.2.0</version>
 </dependency>
 ```
 
