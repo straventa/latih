@@ -4,13 +4,13 @@
 
 At the end your app makes a QRIS order, receives the payment callback, credits the order once, and `latih check` passes. It takes about 20 minutes. The same steps work for virtual accounts, e-wallet and transfers; only the paths and fields differ.
 
-You need Laravel 13 with a database, and `latih` [built from source](../../README.md#install-from-source).
+You need Laravel 13 with a database, and `latih` [installed](../../README.md#install).
 
 **TEST - NOT A PAYMENT.** Latih follows public SNAP documents. Your provider may differ, so compare with its documents before you go live.
 
 ## 1. Install the library
 
-`straventa/latih-snap` verifies callbacks and signs requests. It is not on Packagist yet, so point Composer at your clone. In the folder of your app:
+`straventa/latih-snap` verifies callbacks and signs requests. It is not on Packagist yet, so point Composer at a clone of [the repository](https://github.com/straventa/latih). In the folder of your app:
 
 <!-- doc: also
 composer create-project --no-interaction --no-progress --prefer-dist laravel/laravel:^13.0 shop

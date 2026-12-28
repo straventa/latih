@@ -4,13 +4,13 @@
 
 At the end your app makes a QRIS order, receives the payment callback, credits the order once, and `latih check` passes. It takes about 20 minutes. The same steps work for virtual accounts, e-wallet and transfers; only the paths and fields differ.
 
-You need Node 24, and `latih` [built from source](../../README.md#install-from-source).
+You need Node 24, and `latih` [installed](../../README.md#install).
 
 **TEST - NOT A PAYMENT.** Latih follows public SNAP documents. Your provider may differ, so compare with its documents before you go live.
 
 ## 1. Install the library
 
-`latih-snap` verifies callbacks and signs requests. It is not on npm yet, so build it from your clone and keep the file in your app:
+`latih-snap` verifies callbacks and signs requests. It is not on npm yet, so build it from a clone of [the repository](https://github.com/straventa/latih) and keep the file in your app:
 
 ```sh
 export LATIH=/path/to/your/clone

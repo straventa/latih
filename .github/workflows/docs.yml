@@ -35,3 +35,5 @@ jobs:
           node-version: "24"
       - run: cargo build --locked -p latih
       - run: node scripts/check-docs.mjs pages ${{ matrix.part }}
+        env:
+          GH_TOKEN: ${{ github.token }} # `gh attestation verify` needs one

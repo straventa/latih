@@ -4,13 +4,13 @@
 
 Di akhir panduan ini, aplikasi Anda bisa membuat order QRIS, menerima callback pembayaran, dan mencatat pembayarannya tepat satu kali, dan `latih check` lulus. Waktunya sekitar 20 menit. Langkah yang sama berlaku untuk virtual account, e-wallet, dan transfer; hanya path dan field-nya yang berbeda.
 
-Anda perlu Node 24 dan `latih` yang [dibangun dari kode sumber](../../../README.id.md#memasang-dari-kode-sumber).
+Anda perlu Node 24 dan `latih` yang [sudah dipasang](../../../README.id.md#memasang).
 
 **TEST - NOT A PAYMENT (ini uji coba, bukan pembayaran).** Latih mengikuti dokumen SNAP yang terbuka untuk umum. Penyedia Anda bisa saja berbeda, jadi cocokkan dengan dokumennya sebelum go-live.
 
 ## 1. Pasang library
 
-`latih-snap` memverifikasi callback dan menandatangani request. Library ini belum ada di npm, jadi bangun dari hasil clone Anda dan simpan file-nya di aplikasi:
+`latih-snap` memverifikasi callback dan menandatangani request. Library ini belum ada di npm, jadi bangun dari hasil clone [repositorinya](https://github.com/straventa/latih) dan simpan file-nya di aplikasi:
 
 ```sh
 export LATIH=/path/to/your/clone

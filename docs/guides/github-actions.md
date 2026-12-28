@@ -21,8 +21,9 @@ permissions:
   contents: read
 
 env:
-  # The version of Latih to test with. Change it when you want a newer one.
-  LATIH_COMMIT: 3ba640b28f3215e71b187ee4fa1f4fc752766075
+  # Change both together. The checksum is in SHA256SUMS on the release page.
+  LATIH_VERSION: v0.1.0
+  LATIH_SHA256: 70c242dcf73b4b5632da65e1567d34474d06f543289a01cabe8c84289c11a6c5
 
 jobs:
   latih:
@@ -33,14 +34,14 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
-      - uses: actions/cache@v6
-        id: cache
-        with:
-          path: ~/.cargo/bin/latih
-          key: latih-${{ runner.os }}-${{ env.LATIH_COMMIT }}
       - name: install latih
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: cargo install --locked --git https://github.com/straventa/latih --rev "$LATIH_COMMIT" latih
+        run: |
+          file="latih-$LATIH_VERSION-linux-x86_64.tar.gz"
+          curl -fsSLO "https://github.com/straventa/latih/releases/download/$LATIH_VERSION/$file"
+          echo "$LATIH_SHA256  $file" | sha256sum --check
+          mkdir -p "$HOME/.local/bin"
+          tar -xzf "$file" -C "$HOME/.local/bin" latih
+          echo "$HOME/.local/bin" >>"$GITHUB_PATH"
       - run: npm ci
       - name: start the app
         run: |
@@ -59,7 +60,7 @@ jobs:
           path: latih.xml
 ```
 
-The first run compiles Latih, which takes a few minutes. Later runs take it from the cache.
+The checksum makes the build stop if the downloaded file is not the one you chose.
 
 ## What the result means
 

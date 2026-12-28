@@ -24,9 +24,38 @@ Halaman ini adalah ringkasan. Penjelasan lengkapnya ada di [README berbahasa Ing
 - [Menjalankan `latih check` di GitHub Actions](docs/guides/id/github-actions.md)
 - [Memperbaiki pemeriksaan yang gagal](docs/guides/id/fix-failed-checks.md)
 
-## Memasang dari kode sumber
+## Memasang
 
-Anda perlu Rust (versinya ditentukan oleh `rust-toolchain.toml`). Di dalam hasil clone repositori ini:
+Untuk Mac dengan Apple silicon, atau Linux di x86_64 atau ARM. Unduh dan buka arsipnya:
+
+```sh
+case "$(uname -sm)" in
+  "Darwin arm64") name=macos-arm64 ;;
+  "Linux x86_64") name=linux-x86_64 ;;
+  "Linux aarch64") name=linux-arm64 ;;
+esac
+curl -fLO "https://github.com/straventa/latih/releases/download/v0.1.0/latih-v0.1.0-$name.tar.gz"
+tar -xzf "latih-v0.1.0-$name.tar.gz" latih
+```
+
+Untuk memastikan file ini memang dibangun oleh repositori ini, dengan [GitHub CLI](https://cli.github.com):
+
+```sh
+gh attestation verify "latih-v0.1.0-$name.tar.gz" --repo straventa/latih
+```
+
+Lalu pindahkan perintahnya ke folder yang ada di `PATH`:
+
+```sh
+sudo mkdir -p /usr/local/bin && sudo mv latih /usr/local/bin/
+latih --version
+```
+
+Semua file dan checksum-nya ada di [halaman rilis](https://github.com/straventa/latih/releases/tag/v0.1.0). File yang diunduh lewat browser bisa diblokir oleh macOS, karena tidak punya tanda tangan Apple; file dari `curl` tidak.
+
+### Dari kode sumber
+
+Untuk komputer lain, atau untuk mengubah Latih. Anda perlu Rust (versinya ditentukan oleh `rust-toolchain.toml`). Di dalam hasil clone repositori ini:
 
 ```sh
 cargo install --locked --path crates/latih

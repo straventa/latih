@@ -15,9 +15,39 @@ Try it in your browser: **https://straventa.github.io/latih/**
 | `latih explain` | says why a signature is wrong |
 | `latih up` | acts as the provider on your computer |
 
-## Install from source
+## Install
 
-You need Rust (`rust-toolchain.toml` picks the version). In a clone of this repository:
+For a Mac with Apple silicon, or Linux on x86_64 or ARM. Download and unpack it:
+
+```sh
+case "$(uname -sm)" in
+  "Darwin arm64") name=macos-arm64 ;;
+  "Linux x86_64") name=linux-x86_64 ;;
+  "Linux aarch64") name=linux-arm64 ;;
+esac
+curl -fLO "https://github.com/straventa/latih/releases/download/v0.1.0/latih-v0.1.0-$name.tar.gz"
+tar -xzf "latih-v0.1.0-$name.tar.gz" latih
+```
+
+To see that this file was built by this repository, with the [GitHub CLI](https://cli.github.com):
+
+```sh
+gh attestation verify "latih-v0.1.0-$name.tar.gz" --repo straventa/latih
+```
+
+Then move the command to a folder on your `PATH`:
+
+<!-- doc: as ./latih --version && ./latih check --help >help.txt && rm latih help.txt -->
+```sh
+sudo mkdir -p /usr/local/bin && sudo mv latih /usr/local/bin/
+latih --version
+```
+
+Every file and its checksum are on the [release page](https://github.com/straventa/latih/releases/tag/v0.1.0). A file downloaded with a browser may be blocked by macOS, as it has no Apple signature; one from `curl` is not.
+
+### From source
+
+For any other computer, or to change Latih. You need Rust (`rust-toolchain.toml` picks the version). In a clone of this repository:
 
 <!-- doc: as (cd "$CLONE" && cargo install --debug --locked --path crates/latih --root "$LATIH_DOCS/installed" --no-track) && export PATH="$LATIH_DOCS/installed/bin:$PATH" -->
 ```sh

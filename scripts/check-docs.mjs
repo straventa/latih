@@ -93,7 +93,7 @@ function portIsUsed(port) {
   });
 }
 
-/** One reader: a folder, a shell that remembers, and programs left running. */
+/** One reader: a folder, a shell that remembers its folder and variables, and programs left running. */
 class Reader {
   constructor(name) {
     this.work = realpathSync(mkdtempSync(join(tmpdir(), "latih-docs-")));
@@ -170,7 +170,7 @@ exec docker run --rm --init --network host --label ${this.label} --user "$(id -u
 
   async run(command, { code = 0, at, quiet = false }) {
     const state = join(this.work, "state");
-    const keep = `trap 'code=$?; pwd >"${state}"; env -0 >>"${state}"; exit $code' EXIT\n`;
+    const keep = `trap 'code=$?; pwd >"${state}"; env -0 >>"${state}"; exit $code' EXIT\nset -a\n`;
     const run = this.start(keep + this.mine(command));
     if (!quiet) console.log(`  ${this.mine(command).trim().split("\n").join("\n  ")}`);
     const timer = setTimeout(() => this.end(run), LIMIT);

@@ -1,5 +1,6 @@
 /** Failures a reader, a keyboard user or a screen reader user would meet. */
 import type { Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { HOSTED, LOCAL, SITE } from "../../playwright.config.ts";
 import { expect, test } from "./fixtures.ts";
 
@@ -48,8 +49,12 @@ test("the checker says the verdict and where the strings differ", async ({ page 
 test("install lines work when followed", async ({ page }) => {
   await page.goto(SITE);
   const lines = page.getByRole("group", { name: "Install and first command" });
-  await expect(lines.first()).toContainText("git clone https://github.com/straventa/latih");
-  await expect(lines.first()).toContainText("scripts/build-web.sh\ncargo install --locked --path crates/latih");
+  // The README's lines are run by scripts/check-docs.mjs, so these must be the same.
+  const readme = readFileSync(new URL("../../../README.md", import.meta.url), "utf8");
+  const shown = (await lines.first().textContent())!.trim();
+  const [download, move] = [shown.slice(0, shown.lastIndexOf("\n")), shown.slice(shown.lastIndexOf("\n") + 1)];
+  expect(readme).toContain(`\`\`\`sh\n${download}\n\`\`\``);
+  expect(readme).toContain(`\n${move}\n`);
   await expect(lines.last()).toHaveText("latih init\nlatih up");
   await expect(page.getByRole("link", { name: "Source code" })).toHaveAttribute("href", "https://github.com/straventa/latih");
 });

@@ -10,6 +10,15 @@ import { alertBox, announce, button, code, h, icon, pill, redraw, type Child } f
 import { skeleton } from "./practise.ts";
 
 const REPOSITORY = "https://github.com/straventa/latih";
+/** The same lines as in README.md; a test compares them. */
+const INSTALL = `case "$(uname -sm)" in
+  "Darwin arm64") name=macos-arm64 ;;
+  "Linux x86_64") name=linux-x86_64 ;;
+  "Linux aarch64") name=linux-arm64 ;;
+esac
+curl -fLO "${REPOSITORY}/releases/download/v0.1.0/latih-v0.1.0-$name.tar.gz"
+tar -xzf "latih-v0.1.0-$name.tar.gz" latih
+sudo mkdir -p /usr/local/bin && sudo mv latih /usr/local/bin/`;
 const DOES: Key[] = ["doesQris", "doesVa", "doesDebit", "doesTransfer", "doesFaults"];
 const NOT: Key[] = ["notMoney", "notCertified", "notChecked", "notLive"];
 
@@ -109,7 +118,7 @@ export const home: Screen = (main, app) => {
         { className: "band" },
         h("h2", {}, t("installTitle")),
         h("p", {}, t("installNote")),
-        code(t("installTitle"), "install", `git clone ${REPOSITORY}\ncd latih\nscripts/build-web.sh\ncargo install --locked --path crates/latih`),
+        code(t("installTitle"), "install", INSTALL),
         h("p", {}, h("a", { href: REPOSITORY, attrs: { "data-k": "source" } }, t("sourceCode"))),
         h("p", {}, t("installThen")),
         code(t("installTitle"), "first", "latih init\nlatih up"),
