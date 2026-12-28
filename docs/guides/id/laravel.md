@@ -10,7 +10,7 @@ Anda perlu Laravel 13 dengan database, dan `latih` yang [sudah dipasang](../../.
 
 ## 1. Pasang library
 
-`straventa/latih-snap` memverifikasi callback dan menandatangani request. Library ini belum ada di Packagist, jadi ambil kodenya dengan `git clone --branch v0.1.0 https://github.com/straventa/latih` dan arahkan Composer ke hasil clone itu. Di folder aplikasi Anda:
+`straventa/latih-snap` memverifikasi callback dan menandatangani request. Library ini belum ada di Packagist, jadi ambil kodenya dengan `git clone --branch v0.1.1 https://github.com/straventa/latih` dan arahkan Composer ke hasil clone itu. Di folder aplikasi Anda:
 
 ```sh
 export LATIH=/path/to/your/clone
@@ -125,7 +125,7 @@ class Snap
                 ),
             ),
             storage_path('app/private/snap-token'),
-            config('snap.client_id').' '.config('snap.url'), // token milik siapa
+            config('snap.client_id').' '.config('snap.url'), // whose token this is
         );
     }
 

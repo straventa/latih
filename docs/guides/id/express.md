@@ -10,7 +10,7 @@ Anda perlu Node 24 dan `latih` yang [sudah dipasang](../../../README.id.md#memas
 
 ## 1. Pasang library
 
-`latih-snap` memverifikasi callback dan menandatangani request. Library ini belum ada di npm, jadi ambil kodenya dengan `git clone --branch v0.1.0 https://github.com/straventa/latih`, bangun library-nya dari hasil clone itu, dan simpan file-nya di aplikasi:
+`latih-snap` memverifikasi callback dan menandatangani request. Library ini belum ada di npm, jadi ambil kodenya dengan `git clone --branch v0.1.1 https://github.com/straventa/latih`, bangun library-nya dari hasil clone itu, dan simpan file-nya di aplikasi:
 
 ```sh
 export LATIH=/path/to/your/clone
@@ -21,8 +21,8 @@ Di folder aplikasi Anda:
 
 ```sh
 mkdir -p vendor
-cp $LATIH/node/latih-snap-0.1.0.tgz vendor/
-npm install express ./vendor/latih-snap-0.1.0.tgz
+cp $LATIH/node/latih-snap-0.1.1.tgz vendor/
+npm install express ./vendor/latih-snap-0.1.1.tgz
 ```
 
 Kode di bawah memakai `import`, jadi `package.json` perlu berisi `"type": "module"`.
