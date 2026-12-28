@@ -56,22 +56,27 @@ func (c *TokenCache) String() string { return "TokenCache{}" }
 // GoString is String.
 func (c *TokenCache) GoString() string { return c.String() }
 
-// Get gives a token that has not ended. If an early renewal fails, the old
-// token is given while it lasts. ctx ends only this caller's wait, not the
-// request that others share.
+// Get gives a token that has not ended. While the old token lasts it is given
+// at once, also when a renewal is due: the renewal runs on its own, and if it
+// fails the next Get tries again. Only a caller with no token waits. ctx ends
+// only this caller's wait, not the request that others share.
 func (c *TokenCache) Get(ctx context.Context) (string, error) {
 	c.mu.Lock()
-	if c.value != "" && time.Now().Before(c.renew) {
-		defer c.mu.Unlock()
-		return c.value, nil
+	now := time.Now()
+	value := ""
+	if c.value != "" && now.Before(c.expires) {
+		value = c.value
 	}
 	f := c.running
-	if f == nil {
+	if f == nil && (value == "" || !now.Before(c.renew)) {
 		f = &flight{done: make(chan struct{})}
 		c.running = f
 		go c.run(context.WithoutCancel(ctx), f)
 	}
 	c.mu.Unlock()
+	if value != "" {
+		return value, nil
+	}
 	select {
 	case <-f.done:
 		return f.value, f.err
@@ -103,17 +108,15 @@ func (c *TokenCache) run(ctx context.Context, f *flight) {
 	defer c.mu.Unlock()
 	defer close(f.done)
 	c.running = nil
-	switch {
-	case err == nil:
-		c.value = token.Value
-		c.expires = started.Add(token.ExpiresIn)
-		c.renew = c.expires.Add(-min(refreshBefore, token.ExpiresIn/2))
-		f.value = token.Value
-	case c.value != "" && time.Now().Before(c.expires):
-		f.value = c.value
-	default:
+	// Only callers without a token wait, so a failure has no old one to give.
+	if err != nil {
 		f.err = err
+		return
 	}
+	c.value = token.Value
+	c.expires = started.Add(token.ExpiresIn)
+	c.renew = c.expires.Add(-min(refreshBefore, token.ExpiresIn/2))
+	f.value = token.Value
 }
 
 // safeFetch turns a panic into an error: it would otherwise end the program.

@@ -6,18 +6,12 @@ any bank.
 
 ## Install
 
-**This package is not published yet.** `npm install latih-snap` does not give you
-this code. Build it from this repository (Node 20 or newer):
-
 ```sh
-cd latih/node
-npm ci
-npm pack                 # builds and writes latih-snap-0.1.0.tgz
-cd /your/project
-npm install /path/to/latih/node/latih-snap-0.1.0.tgz
+npm install latih-snap
 ```
 
-It is an ES module. TypeScript projects also need `@types/node`.
+Node 20 or newer. It is an ES module. TypeScript projects also need
+`@types/node`.
 
 ## A callback handler
 
@@ -50,9 +44,10 @@ createServer(async (req, res) => {
     });
     if (!result.ok) return send(reject(result.reason, "52"));
     const paid = JSON.parse(result.callback.body.toString("utf8"));
-    // Yours. One database transaction: the status is 00, the reference is known,
-    // the amount and currency equal the order, and a unique key on
-    // provider + originalReferenceNo allows one credit.
+    // Yours. One database transaction: the status is 00, originalReferenceNo is
+    // the one the provider returned for this order, the amount and currency
+    // equal the order, and a unique key on provider + originalReferenceNo
+    // allows one credit.
     await creditOnce(paid);
     send(ack("52"));
   } catch (error) {
@@ -63,8 +58,9 @@ createServer(async (req, res) => {
 ```
 
 With Express, take the raw body with `express.raw({ type: "*/*" })` and pass
-`req.originalUrl` as the path. [The Express guide](../docs/guides/express.md) goes
-through a whole app, step by step.
+`req.originalUrl` as the path.
+[The Express guide](https://github.com/straventa/latih/blob/main/docs/guides/express.md)
+goes through a whole app, step by step.
 
 `ack` and `reject` take the service code of the callback: `52` QRIS, `25`
 virtual account payment, `24` virtual account inquiry, `56` e-wallet. A transfer
@@ -80,12 +76,17 @@ notification has none; answer it with HTTP 200, for example `ack("00")`.
    `result.callback.accessToken` afterwards, and answer
    `reject("invalid-token", code)` for one you do not know.
 5. Credit only when the status is 00 and the amount and currency equal the order.
+   A provider may use one key for all its merchants, so a right signature does
+   not say that a callback is about your order. Match `originalReferenceNo` to the
+   one the provider returned for that order, not only your own reference.
 6. Find duplicates by the reference in the signed body. No signature covers
    `X-EXTERNAL-ID`, `X-PARTNER-ID` or `CHANNEL-ID`
    (`result.callback.unsigned`), so an attacker can change them on a replay.
 7. A repeated callback for a paid order is answered with success. An error makes
    the provider send it again.
-8. A callback has no age limit: a provider may resend it for hours.
+8. A callback has no age limit: a provider may resend it for hours. Its
+   `X-TIMESTAMP` must still have the SNAP form, such as
+   `2026-01-15T10:00:00+07:00`, or it is refused as `malformed-timestamp`.
 9. To change keys without lost callbacks, set `nextKey`. `result.callback.key`
    says `next` once the provider uses it.
 
@@ -154,8 +155,9 @@ holds a key, secret, token or body.
 
 ## The example and the checks
 
-[`example/server.mjs`](example/server.mjs) receives QRIS and virtual account
-callbacks and has the test routes `latih check` needs. From the repository:
+[`example/server.mjs`](https://github.com/straventa/latih/blob/main/node/example/server.mjs)
+receives QRIS and virtual account callbacks and has the test routes `latih check`
+needs. In a clone of the repository:
 
 ```sh
 node/check.sh            # tests, the package, and `latih check` in RSA and HMAC

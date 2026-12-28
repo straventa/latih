@@ -125,6 +125,7 @@ class Snap
                 ),
             ),
             storage_path('app/private/snap-token'),
+            config('snap.client_id').' '.config('snap.url'), // token milik siapa
         );
     }
 

@@ -2,6 +2,7 @@ package io.github.straventa.latih;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -13,6 +14,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -65,6 +67,27 @@ class TokenCacheTest {
         }
         release.countDown();
         return results;
+    }
+
+    @Test
+    void aRenewalThatCannotStartIsTriedAgain() throws Exception {
+        AtomicBoolean full = new AtomicBoolean(true);
+        TokenCache cache =
+                new TokenCache(
+                        this::next,
+                        nanos::get,
+                        task -> {
+                            if (full.get()) {
+                                throw new OutOfMemoryError("unable to create native thread");
+                            }
+                            task.run();
+                        });
+        assertEquals("t1", cache.get());
+        advance(850);
+        assertEquals("t1", cache.get());
+        full.set(false);
+        assertEquals("t1", cache.get());
+        assertEquals("t2", cache.get());
     }
 
     @Test
@@ -124,7 +147,9 @@ class TokenCacheTest {
         advance(839);
         assertEquals("t1", cache.get());
         advance(1);
-        assertEquals("t2", cache.get());
+        // Due: the old one at once, and the new one once the renewal is done.
+        assertEquals("t1", cache.get());
+        awaitToken(cache, "t2");
     }
 
     @Test
@@ -159,6 +184,91 @@ class TokenCacheTest {
         assertThrows(IOException.class, cache::get);
         down.set(false);
         assertEquals("t2", cache.get());
+    }
+
+    private static void awaitToken(TokenCache cache, String wanted) throws Exception {
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (!cache.get().equals(wanted)) {
+            assertTrue(System.nanoTime() < end, "no " + wanted);
+            Thread.sleep(1);
+        }
+    }
+
+    @Test
+    void anUnexpiredTokenIsGivenAtOnceWhileOneRenewalRuns() throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        TokenCache cache =
+                new TokenCache(
+                        () -> {
+                            if (requests.get() > 0) {
+                                release.await(30, TimeUnit.SECONDS);
+                            }
+                            return next();
+                        },
+                        nanos::get);
+        assertEquals("t1", cache.get());
+        advance(850);
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<?> calls =
+                    pool.submit(
+                            () -> {
+                                for (int i = 0; i < 100; i++) {
+                                    assertEquals("t1", cache.get());
+                                }
+                                return null;
+                            });
+            calls.get(5, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+        release.countDown();
+        awaitToken(cache, "t2");
+        assertEquals(2, requests.get());
+    }
+
+    @Test
+    void anInterruptOfTheFetchingThreadIsNotGivenToWaiters() throws Exception {
+        // The interrupt can show as its own exception, or as another one with the flag set.
+        for (boolean flagOnly : new boolean[] {false, true}) {
+            AtomicInteger calls = new AtomicInteger();
+            CountDownLatch fetching = new CountDownLatch(1);
+            TokenCache cache =
+                    new TokenCache(
+                            () -> {
+                                if (calls.incrementAndGet() > 1) {
+                                    return next();
+                                }
+                                fetching.countDown();
+                                try {
+                                    new CountDownLatch(1).await(30, TimeUnit.SECONDS);
+                                } catch (InterruptedException e) {
+                                    if (!flagOnly) {
+                                        throw e;
+                                    }
+                                    Thread.currentThread().interrupt();
+                                }
+                                throw new IOException("cut off");
+                            },
+                            nanos::get);
+            Class<?> wanted = flagOnly ? IOException.class : InterruptedException.class;
+            FutureTask<String> first = new FutureTask<>(cache::get);
+            FutureTask<String> second = new FutureTask<>(cache::get);
+            Thread fetcher = new Thread(first);
+            Thread waiter = new Thread(second);
+            fetcher.start();
+            assertTrue(fetching.await(10, TimeUnit.SECONDS));
+            waiter.start();
+            while (waiter.getState() != Thread.State.WAITING) {
+                Thread.sleep(1);
+            }
+            fetcher.interrupt();
+            ExecutionException e =
+                    assertThrows(ExecutionException.class, () -> first.get(10, TimeUnit.SECONDS));
+            assertEquals(wanted, e.getCause().getClass());
+            assertTrue(second.get(10, TimeUnit.SECONDS).startsWith("t"));
+            assertEquals(2, calls.get());
+        }
     }
 
     @Test

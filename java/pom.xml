@@ -6,7 +6,7 @@
 
   <groupId>io.github.straventa</groupId>
   <artifactId>latih-snap</artifactId>
-  <version>0.1.0</version>
+  <version>0.1.1</version>
 
   <name>latih-snap</name>
   <description>Verify SNAP BI callbacks, sign requests and reuse access tokens. Unofficial, not related to ASPI or any bank.</description>
@@ -17,6 +17,19 @@
       <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
     </license>
   </licenses>
+  <developers>
+    <developer>
+      <name>Straventa</name>
+      <organization>Straventa</organization>
+      <organizationUrl>https://straventa.com</organizationUrl>
+      <url>https://straventa.com</url>
+    </developer>
+  </developers>
+  <scm>
+    <connection>scm:git:https://github.com/straventa/latih.git</connection>
+    <developerConnection>scm:git:https://github.com/straventa/latih.git</developerConnection>
+    <url>https://github.com/straventa/latih</url>
+  </scm>
 
   <properties>
     <maven.compiler.release>11</maven.compiler.release>
@@ -34,6 +47,18 @@
   </dependencies>
 
   <build>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+      </resource>
+      <resource>
+        <directory>${project.basedir}/..</directory>
+        <targetPath>META-INF</targetPath>
+        <includes>
+          <include>LICENSE</include>
+        </includes>
+      </resource>
+    </resources>
     <plugins>
       <plugin>
         <artifactId>maven-clean-plugin</artifactId>
@@ -67,6 +92,13 @@
       <plugin>
         <artifactId>maven-jar-plugin</artifactId>
         <version>3.5.1</version>
+        <configuration>
+          <archive>
+            <manifestEntries>
+              <Automatic-Module-Name>io.github.straventa.latih</Automatic-Module-Name>
+            </manifestEntries>
+          </archive>
+        </configuration>
       </plugin>
       <plugin>
         <artifactId>maven-install-plugin</artifactId>
@@ -74,4 +106,65 @@
       </plugin>
     </plugins>
   </build>
+
+  <!-- For a release to Maven Central: mvn -B -Prelease deploy. It needs a GPG key, and a Central
+       token in settings.xml under the server ID "central". -->
+  <profiles>
+    <profile>
+      <id>release</id>
+      <build>
+        <plugins>
+          <plugin>
+            <artifactId>maven-source-plugin</artifactId>
+            <version>3.4.0</version>
+            <executions>
+              <execution>
+                <id>attach-sources</id>
+                <goals>
+                  <goal>jar-no-fork</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <artifactId>maven-javadoc-plugin</artifactId>
+            <version>3.12.0</version>
+            <configuration>
+              <doclint>all,-missing</doclint>
+            </configuration>
+            <executions>
+              <execution>
+                <id>attach-javadocs</id>
+                <goals>
+                  <goal>jar</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <artifactId>maven-gpg-plugin</artifactId>
+            <version>3.2.8</version>
+            <executions>
+              <execution>
+                <id>sign-artifacts</id>
+                <phase>verify</phase>
+                <goals>
+                  <goal>sign</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.sonatype.central</groupId>
+            <artifactId>central-publishing-maven-plugin</artifactId>
+            <version>0.12.0</version>
+            <extensions>true</extensions>
+            <configuration>
+              <publishingServerId>central</publishingServerId>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

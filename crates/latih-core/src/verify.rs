@@ -18,6 +18,7 @@ pub enum KeySlot {
 
 /// Why a request was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum VerifyError {
     /// No `X-SIGNATURE`, or an empty one.
     MissingSignature,
@@ -27,7 +28,8 @@ pub enum VerifyError {
     MissingToken,
     /// Token requests only: the client ID is not the expected one.
     WrongClientId,
-    /// Token requests only: the timestamp is not ISO 8601 with an offset.
+    /// The timestamp is not like `2026-01-15T10:00:00+07:00`: ISO 8601 with
+    /// seconds and an offset (A4).
     MalformedTimestamp,
     /// Token requests only: the timestamp is more than 5 minutes from now.
     StaleTimestamp,
@@ -113,10 +115,14 @@ impl fmt::Debug for Callback<'_> {
 
 /// A callback whose signature is right.
 #[derive(Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Verified {
     /// The exact bytes the signature covers. Parse these, not the received ones.
     pub body: Vec<u8>,
     pub key: KeySlot,
+    /// The token the signature covers, with HMAC; `None` with RSA. Look this
+    /// one up, rather than reading `Authorization` again.
+    pub access_token: Option<String>,
 }
 
 impl fmt::Debug for Verified {
@@ -124,6 +130,10 @@ impl fmt::Debug for Verified {
         f.debug_struct("Verified")
             .field("body_bytes", &self.body.len())
             .field("key", &self.key)
+            .field(
+                "access_token",
+                &self.access_token.as_ref().map(|_| "[hidden]"),
+            )
             .finish()
     }
 }
@@ -131,6 +141,10 @@ impl fmt::Debug for Verified {
 /// Verifies transaction callbacks. The developer chooses RSA or HMAC; it is
 /// never guessed from the request. There is no age limit on a callback, because
 /// a provider may resend the same one for hours.
+///
+/// A right signature does not say which merchant a callback is for: a provider
+/// may use one key for all of them. Match `originalReferenceNo` to the one the
+/// provider returned for the order, not only your own reference.
 pub struct Verifier {
     keys: Keys,
     /// HMAC signs the access token too; RSA does not.
@@ -157,10 +171,13 @@ impl Verifier {
 
     /// Tries the received bytes as they are, then the minified body. With
     /// HMAC, this says nothing about whether the access token was ever issued:
-    /// check that afterwards.
+    /// check [`Verified::access_token`] afterwards.
     pub fn verify(&self, callback: &Callback<'_>) -> Result<Verified, VerifyError> {
         let signature = present(callback.signature).ok_or(VerifyError::MissingSignature)?;
         let timestamp = present(callback.timestamp).ok_or(VerifyError::MissingTimestamp)?;
+        // Only the form is checked: without it, a path that holds `:` lets one
+        // signature fit two requests (A4).
+        unix_seconds(timestamp).ok_or(VerifyError::MalformedTimestamp)?;
         let token = if self.symmetric {
             let token = callback.authorization.and_then(bearer);
             Some(token.ok_or(VerifyError::MissingToken)?)
@@ -188,6 +205,7 @@ impl Verifier {
             self.keys.matching(&string, &signature).map(|key| Verified {
                 body: body.to_vec(),
                 key,
+                access_token: token.map(str::to_owned),
             })
         };
         let received = callback.body;
@@ -286,5 +304,7 @@ fn present(header: Option<&str>) -> Option<&str> {
 fn bearer(authorization: &str) -> Option<&str> {
     let (scheme, token) = authorization.split_once(' ')?;
     let token = token.trim();
-    (scheme.eq_ignore_ascii_case("Bearer") && !token.is_empty()).then_some(token)
+    // With `:` in it, part of the signed path could pass for the token.
+    let whole = !token.is_empty() && !token.contains(':');
+    (scheme.eq_ignore_ascii_case("Bearer") && whole).then_some(token)
 }

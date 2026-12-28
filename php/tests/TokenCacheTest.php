@@ -29,7 +29,7 @@ final class TokenCacheTest extends TestCase
             $calls++;
 
             return ['accessToken' => "token-$calls", 'expiresIn' => $expiresIn];
-        }, $this->dir . '/token');
+        }, $this->dir . '/token', 'client');
     }
 
     /** Moves a stored time into the past. */
@@ -78,7 +78,7 @@ final class TokenCacheTest extends TestCase
     {
         foreach ([[], ['accessToken' => 't'], ['accessToken' => '', 'expiresIn' => 9], ['accessToken' => '  ', 'expiresIn' => 9], ['accessToken' => 't', 'expiresIn' => '0']] as $answer) {
             try {
-                (new TokenCache(fn () => $answer, $this->dir . '/token'))->get();
+                (new TokenCache(fn () => $answer, $this->dir . '/token', 'client'))->get();
                 self::fail('accepted');
             } catch (\UnexpectedValueException) {
                 self::assertFileDoesNotExist($this->dir . '/token');
@@ -89,7 +89,7 @@ final class TokenCacheTest extends TestCase
     public function testAFailedFetchReleasesTheLock(): void
     {
         try {
-            (new TokenCache(fn () => throw new \RuntimeException('down'), $this->dir . '/token'))->get();
+            (new TokenCache(fn () => throw new \RuntimeException('down'), $this->dir . '/token', 'client'))->get();
             self::fail('no error');
         } catch (\RuntimeException) {
         }
@@ -101,12 +101,101 @@ final class TokenCacheTest extends TestCase
     {
         $calls = 0;
         $this->cache(900, $calls)->get();
-        $down = new TokenCache(fn () => throw new \RuntimeException('down'), $this->dir . '/token');
+        $down = new TokenCache(fn () => throw new \RuntimeException('down'), $this->dir . '/token', 'client');
         $this->age();
         self::assertSame('token-1', $down->get());
         $this->age('expiresAt');
         $this->expectExceptionMessage('down');
         $down->get();
+    }
+
+    public function testATokenIsOnlyGivenToItsOwnIdentity(): void
+    {
+        $calls = 0;
+        $this->cache(900, $calls)->get();
+        $other = new TokenCache(fn () => ['accessToken' => 'other', 'expiresIn' => 900], $this->dir . '/token', 'client-2');
+        self::assertSame('other', $other->get());
+        self::assertSame('token-2', $this->cache(900, $calls)->get());
+        self::assertStringNotContainsString('client', file_get_contents($this->dir . '/token'));
+    }
+
+    public function testABlankIdentityIsRefused(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        new TokenCache(fn () => [], $this->dir . '/token', ' ');
+    }
+
+    public function testNobodyWaitsForARenewalWhileTheTokenLasts(): void
+    {
+        $calls = 0;
+        $cache = $this->cache(900, $calls);
+        $cache->get();
+        $this->age();
+        // Another process holds the lock, as one does while it asks the provider.
+        $holder = proc_open(
+            [PHP_BINARY, '-r', '$f = fopen($argv[1], "c"); flock($f, LOCK_EX); echo "locked"; sleep(3);', $this->dir . '/token.lock'],
+            [1 => ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertSame('locked', fread($pipes[1], 6));
+        $token = $cache->get();
+        proc_terminate($holder);
+        proc_close($holder);
+        self::assertSame('token-1', $token);
+        self::assertSame(1, $calls);
+    }
+
+    public function testAFailedRenewalIsNotTriedAgainAtOnce(): void
+    {
+        $calls = 0;
+        $this->cache(900, $calls)->get();
+        $this->age();
+        $tries = 0;
+        $down = new TokenCache(function () use (&$tries): array {
+            $tries++;
+            throw new \RuntimeException('down');
+        }, $this->dir . '/token', 'client');
+        self::assertSame('token-1', $down->get());
+        self::assertSame('token-1', $down->get());
+        self::assertSame(1, $tries);
+        $refreshAt = json_decode(file_get_contents($this->dir . '/token'), true)['refreshAt'];
+        self::assertEqualsWithDelta(time() + 5, $refreshAt, 2);
+    }
+
+    public function testATemporaryFileIsNotLeftWhenTheRenameFails(): void
+    {
+        // A folder in the place of the token file makes the rename fail.
+        mkdir($this->dir . '/token');
+        $calls = 0;
+        try {
+            $this->cache(900, $calls)->get();
+            self::fail('written');
+        } catch (\RuntimeException $e) {
+            self::assertSame('cannot write the token file', $e->getMessage());
+        } finally {
+            rmdir($this->dir . '/token');
+        }
+        self::assertSame([$this->dir . '/token.lock'], glob($this->dir . '/*'));
+    }
+
+    public function testATokenIsNotWrittenToTheSystemTemporaryFolder(): void
+    {
+        touch($this->dir . '/token.lock');
+        chmod($this->dir, 0500);
+        if (is_writable($this->dir)) {
+            self::markTestSkipped('this user can write to any folder');
+        }
+        $before = glob(sys_get_temp_dir() . '/token*');
+        $calls = 0;
+        try {
+            $this->cache(900, $calls)->get();
+            self::fail('written');
+        } catch (\RuntimeException $e) {
+            self::assertSame('cannot write the token file', $e->getMessage());
+        } finally {
+            chmod($this->dir, 0700);
+        }
+        self::assertSame($before, glob(sys_get_temp_dir() . '/token*'));
     }
 
     public function testManyProcessesMakeOneRequest(): void

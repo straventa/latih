@@ -831,6 +831,38 @@
       "signature": "bf1dntsgC5xT9VvevLCAxUDXrwYgYv5PRA1+I14T6LPTYs3QhUzuA26iafP93hmp4tlUjtx7FxpagZDJrFh9Hw==",
       "expect": "MalformedTimestamp",
       "matched_body": null
+    },
+    {
+      "name": "callback-hmac-path-moved-into-token",
+      "note": "assumption 4",
+      "mode": "hmac",
+      "has_next": false,
+      "method": "POST",
+      "path": "/v1.0/debit/notify",
+      "timestamp": "2026-01-15T10:00:00+07:00",
+      "authorization": "Bearer x:test-access-token",
+      "body": "{\"originalReferenceNo\":\"REF-1\",\"latestTransactionStatus\":\"00\"}",
+      "signed_with": "hmac",
+      "signed_string": "POST:/v1.0/debit/notify:x:test-access-token:5d9e1fe836448214f9a734b68f0a6bcf0a345a47410420788c0d5f25d5f00787:2026-01-15T10:00:00+07:00",
+      "signature": "QfiXdwfmoKZFXw5uATbQjjVViyMV4BIQT62aEd+GGPyfELQiUSGQz29tIZO8nWcoszaG21flYTH0bAE2PZ8FRg==",
+      "expect": "MissingToken",
+      "matched_body": null
+    },
+    {
+      "name": "callback-hmac-bad-time-and-no-token",
+      "note": "assumption 4",
+      "mode": "hmac",
+      "has_next": false,
+      "method": "POST",
+      "path": "/v1.0/debit/notify",
+      "timestamp": "yesterday",
+      "authorization": null,
+      "body": "{\"originalReferenceNo\":\"REF-1\",\"latestTransactionStatus\":\"00\"}",
+      "signed_with": "hmac",
+      "signed_string": "POST:/v1.0/debit/notify:test-access-token:5d9e1fe836448214f9a734b68f0a6bcf0a345a47410420788c0d5f25d5f00787:yesterday",
+      "signature": "bf1dntsgC5xT9VvevLCAxUDXrwYgYv5PRA1+I14T6LPTYs3QhUzuA26iafP93hmp4tlUjtx7FxpagZDJrFh9Hw==",
+      "expect": "MalformedTimestamp",
+      "matched_body": null
     }
   ],
   "explain": [
@@ -1287,6 +1319,18 @@
       "name": "secret-only-quotes",
       "note": "assumption 36",
       "secret": "\"\"",
+      "expect": "BlankSecret"
+    },
+    {
+      "name": "secret-public-key-short-padding",
+      "note": "assumption 36",
+      "secret": "MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAqJDrzevOpEGFJIrXj+kzxaGFGNLqlpJ5co6YBrC/vBKj1ASlUKvBEeKu8w1EXRwP+GEOZ/vZH9MVRplyOttSoWDpVycs+or+uex7s8cBd+E6bNGb2fsR+JpRMZ203sOBIBCSyxhYeYSFIFYe3JVJXEXU7wxvFrhR4NA+bL4XljmEoH/temfk8shYUSnjgM5+PyJvoec5WHaZ/cDGlMsJ4zCEZ1MiqWGQUQ5Hfe7DDJhRJP+4G/jWO8yyGZddngRA2P6gQd3gnJmZIW5GHwnRq1LaG/uVRbwZAjp3Ydih4necr/sadCmO3VxZo6iYIcNajVJMdtnkIKlhk50Yr2jUH/u2lgYSfIOdUYshdGlfEQJ2IHtY5UsAypZXqHGeOsgD1SvbFaXPS0VRTYH5U7AaZlRoWf2cexSxCgtTH9Ph/NbYNU/yNRBZCQs7CISogNDgqdv6Yh0xWKMosBPcnOJushFQhSGscD5cDn+naYDzBkN57etbkgJ98CZysh4jc1F1MGm36OuNlaOP3iI9yH9CCPER2UM2jK7d2gaH1R5NgNnf7xC/3f3H025P+VDMuhtYOk5hXYsjLEyd9rKKKgZ3yNzvcpzCZEQaSIh3UOacAvAXoxW7N0pCT13gWGYTCSJWVMILX19Gq90OGboeyuJ4AM0hTTiNg/ZmHgwX0MHc0xcCAwEAAQ=",
+      "expect": "SecretIsPem"
+    },
+    {
+      "name": "secret-only-wide-space",
+      "note": "assumption 36",
+      "secret": "\u3000",
       "expect": "BlankSecret"
     }
   ]

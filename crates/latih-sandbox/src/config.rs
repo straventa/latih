@@ -241,6 +241,7 @@ impl fmt::Debug for Config {
 
 /// Why a config cannot be used.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ConfigError {
     ClientId,
     ClientSecret(KeyError),

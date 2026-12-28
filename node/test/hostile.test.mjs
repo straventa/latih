@@ -97,7 +97,9 @@ test("malformed input gives a reason and never throws", () => {
   }
   for (let i = 0; i < 2000; i++) {
     const text = randomBytes(i % 40).toString("latin1");
-    const headers = { "x-signature": text, "x-timestamp": text, authorization: text };
+    // A good time in every other round, to reach the checks after it.
+    const time = i % 2 ? text : "2026-01-15T10:00:00+07:00";
+    const headers = { "x-signature": text, "x-timestamp": time, authorization: text };
     assert.equal(verifier.verify({ method: text, path: text, headers, body: randomBytes(i % 60) }).ok, false);
   }
   const tokens = new TokenVerifier({ clientId: "c", key: rsa.publicKey });
@@ -156,4 +158,32 @@ test("replies have the SNAP status and code", () => {
   assert.equal(JSON.parse(ack("73", { accessToken: "a" }).body).accessToken, "a");
   assert.match(ack("52").headers["X-TIMESTAMP"], /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+07:00$/);
   assert.throws(() => reject("internal"), { code: "bad-service-code" });
+});
+
+test("a callback time that is not in the SNAP form is refused, at any age", () => {
+  const at = (timestamp) =>
+    reason(
+      signedCallback({ clientSecret: secret, accessToken: "token-1", path: "/n", body: "{}", timestamp }),
+    );
+  for (const timestamp of ["yesterday", "2026-01-15 10:00:00+07:00", "2026-02-30T10:00:00Z"]) {
+    assert.equal(at(timestamp), "malformed-timestamp", timestamp);
+  }
+  assert.equal(at("2001-01-01T00:00:00.5Z"), "ok");
+});
+
+test("fields never replace the response code or message", () => {
+  const fields = { responseCode: "5002500", responseMessage: "no", virtualAccountData: { a: 1 } };
+  assert.deepEqual(JSON.parse(ack("25", fields).body), {
+    responseCode: "2002500",
+    responseMessage: "Successful",
+    virtualAccountData: { a: 1 },
+  });
+});
+
+test("a key without its padding, and a secret of quotes only, are refused", () => {
+  const bare = pair(4096).publicKey.replace(/-----[^-]+-----|\s/g, "");
+  assert.match(bare, /=$/);
+  const make = (key) => () => new Verifier({ mode: "hmac", key });
+  assert.throws(make(bare.replace(/=+$/, "")), { code: "secret-is-pem" });
+  assert.throws(make('""'), { code: "blank-secret" });
 });

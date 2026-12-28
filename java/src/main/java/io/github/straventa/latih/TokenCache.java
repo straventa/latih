@@ -5,12 +5,14 @@ import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
 import java.util.function.LongSupplier;
 
 /**
- * Keeps one access token and replaces it shortly before it ends. Callers that arrive while it is
- * being fetched wait for that one request. If an early renewal fails, the old token is given while
- * it lasts. Safe to share between threads.
+ * Keeps one access token and replaces it shortly before it ends. While the old token lasts it is
+ * given at once, also when a renewal is due: one renewal runs on a daemon thread, and if it fails a
+ * later call tries again. Callers that have no token wait for one request. Safe to share between
+ * threads.
  */
 public final class TokenCache {
     /** How long before the end a token is replaced; at most half its lifetime. */
@@ -18,51 +20,82 @@ public final class TokenCache {
 
     private final Callable<Token> fetch;
     private final LongSupplier nanos;
+    private final Executor renewals;
     private Token token;
     private long refreshAt;
     private long expiresAt;
     private CompletableFuture<String> pending;
 
     /**
-     * @param fetch your request to the provider. Give it a time limit: every caller waits for it.
+     * @param fetch your request to the provider. It may run on another thread. Give it a time limit:
+     *     callers without a token wait for it, and no other renewal starts until it ends.
      */
     public TokenCache(Callable<Token> fetch) {
         this(fetch, System::nanoTime);
     }
 
     TokenCache(Callable<Token> fetch, LongSupplier nanos) {
+        this(fetch, nanos, TokenCache::startThread);
+    }
+
+    TokenCache(Callable<Token> fetch, LongSupplier nanos, Executor renewals) {
         this.fetch = fetch;
         this.nanos = nanos;
+        this.renewals = renewals;
+    }
+
+    private static void startThread(Runnable task) {
+        Thread thread = new Thread(task, "latih-snap-token");
+        thread.setDaemon(true);
+        thread.start();
     }
 
     /**
-     * The token to send. If the fetch fails and there is no token that still lasts, everyone waiting
+     * The token to send. If there is no token that still lasts and the fetch fails, everyone waiting
      * for it gets its exception. The next call tries again. A blank token or a lifetime that is not
-     * positive counts as a failed fetch.
+     * positive counts as a failed fetch. An interrupt of the thread that fetches is its own: the
+     * other waiters ask again.
      */
     public String get() throws Exception {
-        CompletableFuture<String> result;
-        boolean mine = false;
-        synchronized (this) {
-            if (token != null && nanos.getAsLong() - refreshAt < 0) {
-                return token.value();
+        while (true) {
+            CompletableFuture<String> result;
+            String old = null;
+            boolean mine = false;
+            synchronized (this) {
+                long now = nanos.getAsLong();
+                if (token != null && now - expiresAt < 0) {
+                    old = token.value();
+                    if (now - refreshAt < 0) {
+                        return old;
+                    }
+                }
+                if (pending == null) {
+                    pending = new CompletableFuture<>();
+                    mine = true;
+                }
+                result = pending;
             }
-            if (pending == null) {
-                pending = new CompletableFuture<>();
-                mine = true;
+            if (old != null) {
+                if (mine) {
+                    renew(result);
+                }
+                return old;
             }
-            result = pending;
-        }
-        if (mine) {
-            fill(result);
-        }
-        try {
-            return result.get();
-        } catch (ExecutionException e) {
-            if (e.getCause() instanceof Error) {
-                throw (Error) e.getCause();
+            if (mine) {
+                fill(result);
             }
-            throw (Exception) e.getCause();
+            try {
+                String value = result.get();
+                // Null: the thread that fetched was interrupted.
+                if (value != null) {
+                    return value;
+                }
+            } catch (ExecutionException e) {
+                if (e.getCause() instanceof Error) {
+                    throw (Error) e.getCause();
+                }
+                throw (Exception) e.getCause();
+            }
         }
     }
 
@@ -76,7 +109,30 @@ public final class TokenCache {
         }
     }
 
-    private void fill(CompletableFuture<String> result) {
+    private void renew(CompletableFuture<String> result) {
+        try {
+            renewals.execute(
+                    () -> {
+                        try {
+                            fill(result);
+                        } catch (Exception e) {
+                            // The old token is still in use; a later call tries again.
+                        }
+                    });
+        } catch (Throwable e) {
+            // No thread could be started. The old token is still in use; waiters ask again.
+            synchronized (this) {
+                pending = null;
+            }
+            result.complete(null);
+        }
+    }
+
+    /**
+     * Fetches a token and completes {@code result}. Throws only when this thread was interrupted:
+     * that is nobody else's failure.
+     */
+    private void fill(CompletableFuture<String> result) throws Exception {
         try {
             long asked = nanos.getAsLong();
             Token fresh = Objects.requireNonNull(fetch.call(), "the fetch gave no token");
@@ -97,21 +153,15 @@ public final class TokenCache {
             }
             result.complete(fresh.value());
         } catch (Throwable e) {
-            String old = null;
             synchronized (this) {
                 pending = null;
-                if (e instanceof Exception && token != null && nanos.getAsLong() - expiresAt < 0) {
-                    old = token.value();
-                }
             }
-            if (old == null) {
-                result.completeExceptionally(e);
-                return;
+            boolean flagged = Thread.currentThread().isInterrupted();
+            if (e instanceof Exception && (e instanceof InterruptedException || flagged)) {
+                result.complete(null);
+                throw (Exception) e;
             }
-            if (e instanceof InterruptedException) {
-                Thread.currentThread().interrupt();
-            }
-            result.complete(old);
+            result.completeExceptionally(e);
         }
     }
 }

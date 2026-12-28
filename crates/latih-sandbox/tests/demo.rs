@@ -173,6 +173,27 @@ fn a_bill_is_answered_then_paid_once() {
     assert_eq!(app.orders()[0].credits, 1);
 }
 
+/// Another merchant can copy the app's reference and amount, pay their own
+/// order, and pass on the provider's signed callback.
+#[test]
+fn a_callback_for_another_merchants_order_is_not_credited() {
+    let (mut app, mut sandbox) = (demo(Signing::Rsa), sandbox(Signing::Rsa));
+    create(&mut app, &mut sandbox, NOW);
+    let own = app.orders()[0].partner_reference_no.clone();
+    let body = json!({
+        "originalReferenceNo": "another-merchants-reference",
+        "originalPartnerReferenceNo": own,
+        "latestTransactionStatus": "00",
+        "amount": { "value": "10000.00", "currency": "IDR" },
+    });
+    let answer = app.answer(&call(NOTIFY, body), NOW);
+    let DeliveryResult::Answer { status, .. } = answer else {
+        panic!("{answer:?}");
+    };
+    assert_eq!(status, 404);
+    assert_eq!(app.orders()[0].credits, 0);
+}
+
 #[test]
 fn a_callback_has_curl_text_without_the_token() {
     let (mut app, mut hmac) = (demo(Signing::Hmac), sandbox(Signing::Hmac));

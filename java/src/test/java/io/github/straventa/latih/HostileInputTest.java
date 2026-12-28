@@ -119,9 +119,9 @@ class HostileInputTest {
             Map<String, List<String>> headers =
                     headers(
                             "X-SIGNATURE", Base64.getEncoder().encodeToString(signature),
-                            "X-TIMESTAMP", new String(text) + "x",
+                            "X-TIMESTAMP", i % 2 == 0 ? "2026-01-15T10:00:00+07:00" : new String(text) + "x",
                             "X-CLIENT-KEY", "app",
-                            "Authorization", "Bearer " + new String(text));
+                            "Authorization", i % 4 < 2 ? "Bearer token" : "Bearer " + new String(text));
             assertThrows(RejectedException.class, () -> hmac.verify("POST", PATH, headers, body));
             assertThrows(RejectedException.class, () -> rsa.verify("POST", PATH, headers, body));
             assertThrows(
@@ -153,6 +153,11 @@ class HostileInputTest {
                             RejectedException.class,
                             () -> tokens.verifyTokenRequest(headers, NOW));
             assertEquals(Reason.MALFORMED_TIMESTAMP, e.reason(), timestamp);
+            // A callback takes the same form, at any age.
+            assertEquals(Reason.MALFORMED_TIMESTAMP, refused(hmac, headers(
+                    "X-SIGNATURE", "AAAA", "X-TIMESTAMP", timestamp,
+                    "Authorization", "Bearer tok")), timestamp);
+            assertEquals(Reason.MALFORMED_TIMESTAMP, refused(rsa, headers), timestamp);
         }
     }
 

@@ -67,6 +67,10 @@ func (v Verified) GoString() string { return v.String() }
 // Verifier verifies transaction callbacks. You choose RSA or HMAC; it is never
 // guessed from the request. A callback has no age limit, because a provider
 // may send the same one again for hours. It is safe for concurrent use.
+//
+// A right signature does not name the merchant: a provider may use one key for
+// all its merchants. Match originalReferenceNo in the body to the one the
+// provider returned for that order, not only your own reference.
 type Verifier struct {
 	// One of the two is filled: the current key and perhaps the next one.
 	rsa     []*rsa.PublicKey
@@ -135,6 +139,11 @@ func (v *Verifier) Verify(c Callback) (Verified, error) {
 	timestamp, err := header(c.Header, "X-TIMESTAMP", MissingTimestamp)
 	if err != nil {
 		return Verified{}, err
+	}
+	// A time holds ':' too, so only the strict form keeps the signed string
+	// from being split another way. Its age is not limited.
+	if _, ok := parseTimestamp(timestamp); !ok {
+		return Verified{}, MalformedTimestamp
 	}
 	t := Transaction{Method: c.Method, Path: c.Path, Timestamp: timestamp}
 	if v.secrets != nil {
@@ -278,6 +287,10 @@ func header(h http.Header, name string, absent Reason) (string, error) {
 func bearer(authorization string) string {
 	scheme, token, _ := strings.Cut(authorization, " ")
 	if !strings.EqualFold(scheme, "Bearer") {
+		return ""
+	}
+	// With ':' in it, part of the signed path could pass for the token.
+	if strings.Contains(token, ":") {
 		return ""
 	}
 	return strings.TrimSpace(token)

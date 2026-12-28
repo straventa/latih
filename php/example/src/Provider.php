@@ -23,7 +23,7 @@ final class Provider
             $answer = $this->post('/v1.0/access-token/b2b', '{"grantType":"client_credentials"}', $headers);
 
             return $this->successful($answer);
-        }, $tokenFile);
+        }, $tokenFile, "$clientId $url");
     }
 
     /**

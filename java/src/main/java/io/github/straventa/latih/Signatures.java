@@ -116,10 +116,16 @@ final class Signatures {
     }
 
     private static void checkSecret(String clientSecret) {
-        if (clientSecret.codePoints().allMatch(Signatures::isSpace)) {
+        // What is left of a pasted value without white space, quotes and a byte order mark.
+        StringBuilder kept = new StringBuilder();
+        clientSecret
+                .codePoints()
+                .filter(c -> !isSpace(c) && c != '"' && c != '\'' && c != 0xfeff)
+                .forEach(kept::appendCodePoint);
+        if (kept.length() == 0) {
             throw new BadKeyException(Problem.BLANK_SECRET);
         }
-        if (clientSecret.contains("-----BEGIN") || isBareKey(clientSecret)) {
+        if (clientSecret.contains("-----BEGIN") || isBareKey(kept.toString())) {
             throw new BadKeyException(Problem.SECRET_IS_PEM);
         }
     }
@@ -128,17 +134,17 @@ final class Signatures {
         return Character.isWhitespace(c) || Character.isSpaceChar(c) || c == 0x85;
     }
 
-    /**
-     * Whether the text is a key pasted without its PEM lines, with or without quotes, line breaks
-     * or a byte order mark.
-     */
+    /** Whether the text is a key pasted without its PEM lines, with or without its padding. */
     private static boolean isBareKey(String text) {
-        StringBuilder kept = new StringBuilder();
-        text.codePoints()
-                .filter(c -> !isSpace(c) && c != '"' && c != '\'' && c != 0xfeff)
-                .forEach(kept::appendCodePoint);
-        byte[] der = base64(kept.toString());
-        return der != null && isKeyStructure(der);
+        int end = text.length();
+        while (end > 0 && text.charAt(end - 1) == '=') {
+            end--;
+        }
+        try {
+            return isKeyStructure(Base64.getDecoder().decode(text.substring(0, end)));
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 
     /**

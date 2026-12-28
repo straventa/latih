@@ -1,4 +1,7 @@
-use base64::{engine::general_purpose::STANDARD, Engine};
+use base64::{
+    engine::general_purpose::{STANDARD, STANDARD_NO_PAD},
+    Engine,
+};
 use hmac::{Hmac, KeyInit, Mac};
 use rsa::pkcs1v15::{Signature, SigningKey, VerifyingKey};
 use rsa::pkcs8::{DecodePrivateKey, DecodePublicKey, PrivateKeyInfoRef, SubjectPublicKeyInfoRef};
@@ -10,6 +13,7 @@ use std::fmt;
 
 /// The key or secret cannot be used.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum KeyError {
     /// Expected `BEGIN PRIVATE KEY` (PKCS#8, RSA).
     Private,
@@ -40,9 +44,12 @@ impl fmt::Display for KeyError {
 impl std::error::Error for KeyError {}
 
 /// SHA256withRSA, in base64. For test keys only: signing is not blinded
-/// against timing attacks.
+/// against timing attacks. Refuses a key shorter than 2048 bits.
 pub fn sign_rsa(private_key_pem: &str, string_to_sign: &str) -> Result<String, KeyError> {
     let key = PrivateKey::from_pkcs8_pem(private_key_pem).map_err(|_| KeyError::Private)?;
+    if key.n().bit_width() < 2048 {
+        return Err(KeyError::TooShort);
+    }
     let signature = SigningKey::<Sha256>::new(key)
         .try_sign(string_to_sign.as_bytes())
         .map_err(|_| KeyError::Private)?;
@@ -114,7 +121,7 @@ impl ParsedKey {
 
 fn check_secret(client_secret: &str) -> Result<(), KeyError> {
     let secret = client_secret.trim();
-    if secret.is_empty() {
+    if secret.chars().all(is_noise) {
         return Err(KeyError::BlankSecret);
     }
     if secret.contains("-----BEGIN") || is_bare_key(secret) {
@@ -123,12 +130,17 @@ fn check_secret(client_secret: &str) -> Result<(), KeyError> {
     Ok(())
 }
 
+/// What a settings file may add around a value.
+fn is_noise(c: char) -> bool {
+    c.is_whitespace() || matches!(c, '"' | '\'' | '\u{feff}')
+}
+
 /// Whether the text is a key pasted without its PEM lines, with or without
-/// quotes, line breaks or a byte order mark.
+/// quotes, line breaks, a byte order mark or the `=` at its end.
 fn is_bare_key(text: &str) -> bool {
-    let noise = |c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '\u{feff}');
-    let base64: String = text.chars().filter(|c| !noise(*c)).collect();
-    STANDARD.decode(base64).is_ok_and(|der| {
+    let base64: String = text.chars().filter(|c| !is_noise(*c)).collect();
+    let decoded = STANDARD_NO_PAD.decode(base64.trim_end_matches('='));
+    decoded.is_ok_and(|der| {
         SubjectPublicKeyInfoRef::try_from(der.as_slice()).is_ok()
             || PrivateKeyInfoRef::try_from(der.as_slice()).is_ok()
             || is_other_key(&der)

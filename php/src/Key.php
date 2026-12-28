@@ -34,11 +34,8 @@ final class Key
     public static function secret(#[\SensitiveParameter] string $secret): string
     {
         // White space, quotes and a byte order mark.
-        $bare = str_replace(
-            [' ', "\t", "\r", "\n", "\f", "\v", '"', "'", "\u{a0}", "\u{feff}"],
-            '',
-            $secret,
-        );
+        $bare = preg_replace('/[\s\p{Z}\x{85}\x{feff}"\']+/u', '', $secret)
+            ?? str_replace([' ', "\t", "\r", "\n", '"', "'"], '', $secret); // not UTF-8
         if ($bare === '') {
             throw new KeyError(KeyProblem::BlankSecret);
         }
@@ -58,7 +55,7 @@ final class Key
      */
     private static function isBareKey(#[\SensitiveParameter] string $base64): bool
     {
-        $der = base64_decode($base64, true);
+        $der = base64_decode(rtrim($base64, '='), true);
         $outer = $der === false ? null : self::element($der, 0);
         if ($outer === null || $outer[0] !== 0x30 || $outer[2] !== strlen($der)) {
             return false;

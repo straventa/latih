@@ -380,11 +380,10 @@ impl DemoApp {
         })?;
         // The token is looked up only after the signature is right.
         if self.config.callback_signing == Signing::Hmac {
-            let token = authorization.and_then(|a| a.split_once(' '));
-            let live = token.is_some_and(|(_, token)| {
+            let live = verified.access_token.is_some_and(|token| {
                 self.issued
                     .iter()
-                    .any(|(t, expires)| t == token.trim() && *expires > now)
+                    .any(|(t, expires)| *t == token && *expires > now)
             });
             if !live {
                 return Err((401, 1));
@@ -393,21 +392,34 @@ impl DemoApp {
         Ok(json_of(&verified.body))
     }
 
-    /// The order named by any reference in a signed body.
+    /// The order named by a signed body. Every reference in it must be that
+    /// order's: a provider may use one key for all its merchants, and another
+    /// merchant can copy our own reference, but not the provider's.
     fn order(&mut self, body: &Value) -> Option<&mut DemoOrder> {
-        let names = [
-            "originalReferenceNo",
-            "originalPartnerReferenceNo",
-            "trxId",
-            "paymentRequestId",
+        let trx_id = body["trxId"].as_str();
+        let own = [
+            body["originalPartnerReferenceNo"].as_str(),
+            trx_id,
+            // It names the order only for a bill, which has no `trxId`.
+            body["paymentRequestId"]
+                .as_str()
+                .filter(|_| trx_id.is_none()),
         ];
-        let given: Vec<&str> = names.iter().filter_map(|n| body[n].as_str()).collect();
+        let theirs = [
+            body["originalReferenceNo"].as_str(),
+            body["virtualAccountNo"].as_str(),
+        ];
         self.orders.iter_mut().find(|order| {
-            given.contains(&order.partner_reference_no.as_str())
-                || order
-                    .reference_no
-                    .as_deref()
-                    .is_some_and(|r| given.contains(&r))
+            let mine = order.partner_reference_no.as_str();
+            // Unknown if the answer to the create request was lost.
+            let provider = order.reference_no.as_deref();
+            let mut given = own
+                .iter()
+                .map(|r| (r, Some(mine)))
+                .chain(theirs.iter().map(|r| (r, provider)))
+                .filter_map(|(r, expected)| Some((*r)? == expected?))
+                .peekable();
+            given.peek().is_some() && given.all(|same| same)
         })
     }
 

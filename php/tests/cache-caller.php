@@ -15,4 +15,4 @@ echo (new Straventa\LatihSnap\TokenCache(function () use ($dir): array {
     usleep(300000);
 
     return ['accessToken' => 'shared-token', 'expiresIn' => '900'];
-}, "$dir/token"))->get();
+}, "$dir/token", 'client'))->get();

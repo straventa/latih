@@ -53,7 +53,8 @@ public final class TokenVerifier {
         return key;
     }
 
-    private static long unixSeconds(String timestamp) throws RejectedException {
+    /** The time in the one accepted form; callbacks use it too. */
+    static long unixSeconds(String timestamp) throws RejectedException {
         Matcher m = TIMESTAMP.matcher(timestamp);
         if (m.matches()) {
             try {

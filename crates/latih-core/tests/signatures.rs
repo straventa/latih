@@ -107,8 +107,8 @@ fn hmac_agrees_with_openssl() {
 #[test]
 fn unsafe_keys_and_secrets_are_refused() {
     let (short, short_public) = key_pair(1024);
-    let signature = sign_rsa(&short, "x").unwrap();
-    let verified = verify_rsa(&short_public, "x", &signature);
+    assert_eq!(sign_rsa(&short, "x"), Err(KeyError::TooShort));
+    let verified = verify_rsa(&short_public, "x", "");
     assert_eq!(verified, Err(KeyError::TooShort));
 
     for secret in ["", " \n"] {

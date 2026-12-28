@@ -6,6 +6,7 @@ namespace Straventa\LatihSnap\Tests;
 
 use PHPUnit\Framework\TestCase;
 use Straventa\LatihSnap\Reason;
+use Straventa\LatihSnap\Refused;
 use Straventa\LatihSnap\Response;
 use Straventa\LatihSnap\Signer;
 use Straventa\LatihSnap\Snap;
@@ -57,6 +58,55 @@ final class OperationsTest extends TestCase
 
         $va = Response::ack('25', ['virtualAccountData' => ['trxId' => 'a/b']]);
         self::assertStringContainsString('"virtualAccountData":{"trxId":"a/b"}', $va->body);
+    }
+
+    public function testFieldsNeverReplaceTheResponseCodeOrMessage(): void
+    {
+        $response = Response::ack('25', ['responseCode' => '5002500', 'responseMessage' => 'no']);
+        self::assertSame('{"responseCode":"2002500","responseMessage":"Successful"}', $response->body);
+    }
+
+    public function testACallbackTimeNotInTheSnapFormIsRefusedAtAnyAge(): void
+    {
+        $secret = self::key('hmac-secret.txt');
+        $got = static function (string $time) use ($secret): string {
+            $headers = Signer::signTransaction('POST', '/n', '{}', $secret, 'a-token', $time);
+            try {
+                Verifier::hmac($secret)->verify('POST', '/n', $headers, '{}');
+            } catch (Refused $e) {
+                return $e->reason->name;
+            }
+
+            return 'Ok';
+        };
+        foreach (['yesterday', '2026-01-15 10:00:00+07:00', '2026-02-30T10:00:00Z'] as $time) {
+            self::assertSame('MalformedTimestamp', $got($time), $time);
+        }
+        self::assertSame('Ok', $got('2001-01-01T00:00:00.5Z'));
+    }
+
+    public function testTheSignedAccessTokenIsReturnedAndHidden(): void
+    {
+        $secret = self::key('hmac-secret.txt');
+        $test = TestCallback::signed('/n', '{}', $secret, 'secret-token');
+        // Two spaces: the token is the one the signature covers.
+        $headers = ['Authorization' => 'Bearer  secret-token'] + $test->headers;
+        $verified = Verifier::hmac($secret)->verify('POST', '/n', $headers, '{}');
+        self::assertSame('secret-token', $verified->accessToken);
+        self::assertStringNotContainsString('secret-token', print_r($verified, true));
+        ob_start();
+        var_dump($verified);
+        self::assertStringNotContainsString('secret-token', ob_get_clean());
+
+        $rsa = TestCallback::signed('/n', '{}', self::key('rsa-private.pem'));
+        $verifier = Verifier::rsa(self::key('rsa-public.pem'));
+        self::assertNull($verifier->verify('POST', '/n', $rsa->headers, '{}')->accessToken);
+    }
+
+    public function testABlankClientIdIsRefused(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        new TokenVerifier(' ', self::key('rsa-public.pem'));
     }
 
     public function testEveryReasonHasItsStatusAndCode(): void

@@ -23,6 +23,7 @@ impl fmt::Debug for Key<'_> {
 
 /// Why a signature did or did not verify.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Explanation {
     Valid,
     Mistake(Mistake),
@@ -54,6 +55,7 @@ impl fmt::Display for Explanation {
 
 /// A known way to get the string to sign wrong.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Mistake {
     NewlineSeparator,
     ColonSeparator,

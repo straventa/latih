@@ -5,6 +5,11 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+# The tests read `spec/` of the repository, so they are not published.
+include = ["/src", "/README.md", "/LICENSE"]
 
 [dependencies]
 base64 = "0.22"

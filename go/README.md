@@ -2,15 +2,14 @@
 
 Verify SNAP BI callbacks, sign requests and reuse access tokens. Standard library only, Go 1.26 or newer.
 
-**Not published yet.** `go get` will not find it, and the module path may still change. Unofficial, not related to ASPI or any bank. No provider or bank has checked it.
+Unofficial, not related to ASPI or any bank. No provider or bank has checked it.
 
 ## Install
 
-From a clone of this repository, in your own module:
+In your module:
 
 ```sh
-go mod edit -require=github.com/straventa/latih/go@v0.0.0 \
-  -replace=github.com/straventa/latih/go=/path/to/latih/go
+go get github.com/straventa/latih/go@v0.1.1
 ```
 
 ```go
@@ -72,6 +71,7 @@ The service code differs for each callback: 52 QRIS, 25 virtual account payment,
 6. With HMAC, a right signature does not mean you issued the token. Look up `Verified.AccessToken` after `Verify`, and answer `latihsnap.UnknownToken` if it is not yours.
 7. A client secret is not the provider's public key. The library refuses a key as a secret, a blank secret and RSA keys under 2048 bits.
 8. The status and the amount come from the signed body: check both before you credit.
+9. A provider may use one key for all its merchants, so a right signature does not say the payment is yours. Match `originalReferenceNo` to the one the provider returned for that order, not only your own reference.
 
 ## Other operations
 
@@ -93,7 +93,7 @@ tokens := latihsnap.NewTokenCache(func(ctx context.Context) (latihsnap.Token, er
 token, err := tokens.Get(ctx)
 ```
 
-It keeps one token, renews it a minute before the end and makes one request however many callers wait. If the provider answers `401` with case `01`, call `tokens.Forget(token)` and get a new one. The library makes no HTTP call of its own.
+It keeps one token, renews it a minute before the end and makes one request however many callers wait. While the old token lasts it is given at once, and a failed renewal does not fail anyone. If the provider answers `401` with case `01`, call `tokens.Forget(token)` and get a new one. The library makes no HTTP call of its own.
 
 ## Example and checks
 

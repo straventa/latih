@@ -26,7 +26,7 @@ const (
 	MissingToken Reason = "the bearer access token is missing"
 	// Token requests only.
 	WrongClientID Reason = "the client ID is not the expected one"
-	// Token requests only: not ISO 8601 with an offset.
+	// Not ISO 8601 with an offset.
 	MalformedTimestamp Reason = "the timestamp is not ISO 8601 with an offset"
 	// Token requests only.
 	StaleTimestamp Reason = "the timestamp is more than 5 minutes from now"

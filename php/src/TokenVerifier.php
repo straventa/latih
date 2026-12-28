@@ -23,6 +23,9 @@ final class TokenVerifier
         #[\SensitiveParameter] string $current,
         #[\SensitiveParameter] ?string $next = null,
     ) {
+        if (trim($clientId) === '') {
+            throw new \InvalidArgumentException('the client ID is blank');
+        }
         $keys = [Key::publicKey($current)];
         if ($next !== null) {
             $keys[] = Key::publicKey($next);

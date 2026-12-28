@@ -8,7 +8,6 @@ declare(strict_types=1);
 use Straventa\LatihSnap\Reason;
 use Straventa\LatihSnap\Refused;
 use Straventa\LatihSnap\Response;
-use Straventa\LatihSnap\Snap;
 use Straventa\LatihSnap\TokenVerifier;
 use Straventa\LatihSnap\Verifier;
 
@@ -98,7 +97,7 @@ function callback(
         return Response::reject($service, $e->reason);
     }
     // The token is looked up after the signature.
-    if ($hmac && !$shop->knowsToken(trim(substr((string) Snap::header($headers, 'Authorization'), 7)))) {
+    if ($hmac && !$shop->knowsToken((string) $verified->accessToken)) {
         return Response::reject($service, Reason::InvalidToken);
     }
 

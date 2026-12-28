@@ -63,26 +63,27 @@ func parsePublicKey(publicPEM string) (*rsa.PublicKey, error) {
 }
 
 func checkSecret(secret string) error {
-	trimmed := strings.TrimSpace(secret)
+	// What is left of a pasted value without white space, quotes and a byte
+	// order mark.
+	clean := strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) || r == '"' || r == '\'' || r == '\ufeff' {
+			return -1
+		}
+		return r
+	}, secret)
 	switch {
-	case trimmed == "":
+	case clean == "":
 		return ErrBlankSecret
-	case strings.Contains(trimmed, "-----BEGIN"), isBareKey(trimmed):
+	case strings.Contains(secret, "-----BEGIN"), isBareKey(clean):
 		return ErrSecretIsKey
 	}
 	return nil
 }
 
 // isBareKey reports whether text is a key pasted without its PEM lines, with
-// or without quotes, line breaks or a byte order mark.
+// or without its base64 padding.
 func isBareKey(text string) bool {
-	clean := strings.Map(func(r rune) rune {
-		if unicode.IsSpace(r) || r == '"' || r == '\'' || r == '\ufeff' {
-			return -1
-		}
-		return r
-	}, text)
-	der, err := base64.StdEncoding.DecodeString(clean)
+	der, err := base64.RawStdEncoding.DecodeString(strings.TrimRight(text, "="))
 	if err != nil {
 		return false
 	}

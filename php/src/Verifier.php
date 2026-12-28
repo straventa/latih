@@ -7,7 +7,7 @@ namespace Straventa\LatihSnap;
 /**
  * Verifies transaction callbacks. You choose RSA or HMAC; it is never guessed
  * from the request. There is no age limit on a callback, because a provider may
- * resend the same one for hours.
+ * resend the same one for hours, but its X-TIMESTAMP must have the SNAP form.
  */
 final class Verifier
 {
@@ -63,12 +63,17 @@ final class Verifier
     ): Verified {
         $signature = Snap::signature($headers);
         $timestamp = Snap::required($headers, 'X-TIMESTAMP', Reason::MissingTimestamp);
+        // The signed string joins with ":", so a free-form time could fit two requests.
+        if (Snap::unixSeconds($timestamp) === null) {
+            throw new Refused(Reason::MalformedTimestamp);
+        }
         $token = null;
         if ($this->hmac) {
             $authorization = Snap::header($headers, 'Authorization') ?? '';
             [$scheme, $token] = explode(' ', $authorization, 2) + [1 => ''];
             $token = trim($token);
-            if (strcasecmp($scheme, 'Bearer') !== 0 || $token === '') {
+            // With ":" in it, part of the signed path could pass for the token.
+            if (strcasecmp($scheme, 'Bearer') !== 0 || $token === '' || str_contains($token, ':')) {
                 throw new Refused(Reason::MissingToken);
             }
         }
@@ -81,7 +86,7 @@ final class Verifier
                     ? hash_equals(hash_hmac('sha512', $string, $key, true), $signature)
                     : openssl_verify($string, $signature, $key, OPENSSL_ALGO_SHA256) === 1;
                 if ($right) {
-                    return new Verified($bytes, $slot === 0 ? KeySlot::Current : KeySlot::Next);
+                    return new Verified($bytes, $slot === 0 ? KeySlot::Current : KeySlot::Next, $token);
                 }
             }
 

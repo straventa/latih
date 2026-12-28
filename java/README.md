@@ -6,19 +6,13 @@ Unofficial, not related to ASPI or any bank. No provider or bank has checked it.
 
 ## Install
 
-**The package is not published yet.** It is not on Maven Central. Build it from a copy of this repository:
-
-```sh
-mvn -f java/pom.xml install
-```
-
-Then depend on it:
+It is on Maven Central. Add the dependency:
 
 ```xml
 <dependency>
   <groupId>io.github.straventa</groupId>
   <artifactId>latih-snap</artifactId>
-  <version>0.1.0</version>
+  <version>0.1.1</version>
 </dependency>
 ```
 
@@ -72,6 +66,7 @@ The service code belongs to the callback: 52 QRIS notification, 56 e-wallet noti
 - Credit only when the status is `00` and the amount and currency equal the order.
 - A repeat of a payment you already credited gets success again, not `409`.
 - A callback has no age limit: a provider may resend it for hours.
+- A provider may use one key for all its merchants, so a right signature does not say the payment is yours. Match `originalReferenceNo` to the one the provider returned for that order, not only your own reference.
 
 ## Other operations
 
@@ -85,8 +80,8 @@ Snap.signTokenRequest(clientId, yourPrivateKeyPem, Instant.now());
 Snap.signTransaction("POST", path, body, accessToken, clientSecret, Instant.now());
 Snap.signTransactionRsa("POST", path, body, yourPrivateKeyPem, Instant.now());
 
-// One token shared by all threads, replaced a minute before it ends.
-// If that fails, the old token is given while it lasts.
+// One token shared by all threads, renewed a minute before it ends. While the old
+// token lasts it is given at once, and a failed renewal does not fail anyone.
 TokenCache tokens = new TokenCache(() -> requestToken()); // returns new Token(value, lifetime)
 String token = tokens.get();
 tokens.forget(token); // after a 401 with case 01, then try once more
@@ -95,7 +90,7 @@ tokens.forget(token); // after a 401 with case 01, then try once more
 Snap.stringToSign("POST", path, body, accessToken, timestamp); // null token: RSA form
 ```
 
-`requestToken` is your own HTTP call. Give it a time limit, because every caller waits for it.
+`requestToken` is your own HTTP call. Give it a time limit, because callers without a token wait for it. A renewal runs it on a daemon thread.
 
 In your tests, build a signed callback with test keys:
 
@@ -113,7 +108,7 @@ Keys are PEM: `BEGIN PUBLIC KEY` and `BEGIN PRIVATE KEY` (PKCS#8), 2048 bits or 
 To run it, make the keys with `latih init` in an empty folder, then from that folder:
 
 ```sh
-java -jar /path/to/latih/java/example/target/latih-snap-example-0.1.0.jar
+java -jar /path/to/latih/java/example/target/latih-snap-example-*.jar
 latih check                      # in a second terminal
 latih check --product ewallet
 ```

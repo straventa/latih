@@ -74,8 +74,10 @@ final class HostileTest extends TestCase
         };
         $tokens = new TokenVerifier('c', self::key('rsa-public.pem'));
         for ($i = 0; $i < 500; $i++) {
-            $headers = ['X-SIGNATURE' => 'QUJD', 'X-TIMESTAMP' => $junk(), 'Authorization' => $junk()];
-            self::assertInstanceOf(Reason::class, self::reason($headers, $junk(), $i % 2 === 0));
+            // A good time in every other round, to reach the checks after it.
+            $time = $i % 2 === 0 ? '2026-01-15T10:00:00+07:00' : $junk();
+            $headers = ['X-SIGNATURE' => 'QUJD', 'X-TIMESTAMP' => $time, 'Authorization' => $junk()];
+            self::assertInstanceOf(Reason::class, self::reason($headers, $junk(), $i % 4 < 2));
             try {
                 $tokens->verifyTokenRequest(['X-CLIENT-KEY' => 'c'] + $headers);
                 self::fail('accepted');
@@ -86,7 +88,7 @@ final class HostileTest extends TestCase
 
     public function testALargeBodyIsHandled(): void
     {
-        $headers = ['X-SIGNATURE' => 'QUJD', 'X-TIMESTAMP' => 't'];
+        $headers = ['X-SIGNATURE' => 'QUJD', 'X-TIMESTAMP' => '2026-01-15T10:00:00+07:00'];
         $body = '{"a":"' . str_repeat('\\"x ', 500000) . '"}';
         self::assertSame(Reason::BadSignature, self::reason($headers, $body));
         self::assertSame(Reason::MalformedBody, self::reason($headers, substr($body, 0, -2)));

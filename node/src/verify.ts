@@ -110,7 +110,7 @@ function checksFor(make: (key: string) => Check, current: string, next?: string)
 /**
  * Verifies transaction callbacks. You choose RSA or HMAC; it is never guessed
  * from the request. A callback has no age limit, because a provider may resend
- * the same one for hours.
+ * the same one for hours, but its X-TIMESTAMP must have the SNAP form.
  */
 export class Verifier {
   #checks: Check[];
@@ -148,11 +148,14 @@ export class Verifier {
     if (!signature) return refuse("missing-signature");
     const timestamp = single(headers, "x-timestamp");
     if (!timestamp) return refuse("missing-timestamp");
+    // The signed string joins with ":", so a free-form time could fit two requests.
+    if (unixSeconds(timestamp) === null) return refuse("malformed-timestamp");
     let accessToken: string | undefined;
     if (this.#symmetric) {
       const authorization = single(headers, "authorization") ?? "";
       accessToken = /^bearer (.+)$/is.exec(authorization)?.[1].trim();
-      if (!accessToken) return refuse("missing-token");
+      // With ":" in it, part of the signed path could pass for the token.
+      if (!accessToken || accessToken.includes(":")) return refuse("missing-token");
     }
     const decoded = fromBase64(signature);
     if (!decoded) return refuse("bad-signature");

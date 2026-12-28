@@ -3,6 +3,9 @@
 //!
 //! Source: SNAP security standard v1.0.2, sections 2.1.4 to 2.1.6. Choices the
 //! standard leaves open are numbered in `docs/assumptions.md`.
+//!
+//! [`sign_rsa`] is for test keys only: its signing is not blinded against
+//! timing attacks. Do not sign with a production private key.
 
 mod explain;
 mod minify;

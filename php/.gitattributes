@@ -1,0 +1,8 @@
+# Not part of the package that Composer installs.
+/.gitattributes export-ignore
+/.gitignore export-ignore
+/check.sh export-ignore
+/composer.lock export-ignore
+/example export-ignore
+/phpunit.xml export-ignore
+/tests export-ignore

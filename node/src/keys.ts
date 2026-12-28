@@ -26,10 +26,11 @@ export function fromBase64(text: string): Buffer | null {
   return bytes.toString("base64") === text ? bytes : null;
 }
 
-/** Whether the text is a key pasted without its PEM lines. */
+/** Whether the text is a key pasted without its PEM lines, padded or not. */
 function isBareKey(text: string): boolean {
-  const der = fromBase64(text.replace(/[\s"'\ufeff]/g, ""));
-  if (!der?.length) return false;
+  const unpadded = (base64: string) => base64.replace(/=+$/, "");
+  const der = Buffer.from(text, "base64");
+  if (!der.length || unpadded(der.toString("base64")) !== unpadded(text)) return false;
   return [
     () => createPublicKey({ key: der, format: "der", type: "spki" }),
     () => createPrivateKey({ key: der, format: "der", type: "pkcs8" }),
@@ -49,7 +50,9 @@ function isBareKey(text: string): boolean {
 
 /** A provider's public key is known to everyone, so it must never be the secret. */
 export function secret(text: string): string {
-  if (typeof text !== "string" || !text.trim()) throw new LatihError("blank-secret");
-  if (text.includes("-----BEGIN") || isBareKey(text)) throw new LatihError("secret-is-pem");
+  // White space, quotes and a byte order mark.
+  const bare = typeof text === "string" ? text.replace(/[\s"'\ufeff]/g, "") : "";
+  if (!bare) throw new LatihError("blank-secret");
+  if (text.includes("-----BEGIN") || isBareKey(bare)) throw new LatihError("secret-is-pem");
   return text;
 }

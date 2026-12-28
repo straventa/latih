@@ -47,6 +47,8 @@ func TestTokenCacheAsksOnceAndRenewsEarly(t *testing.T) {
 		time.Sleep(14*time.Minute - 2*time.Second)
 		many(t, c, "token-1")
 		time.Sleep(time.Second)
+		many(t, c, "token-1") // due: the old one at once, one renewal behind it
+		time.Sleep(2 * time.Second)
 		many(t, c, "token-2")
 		if calls.Load() != 2 {
 			t.Fatal(calls.Load())
@@ -87,6 +89,8 @@ func TestTokenCacheForget(t *testing.T) {
 		many(t, c, "token-2")
 		// A short lived token is renewed half way.
 		time.Sleep(30 * time.Second)
+		many(t, c, "token-2")
+		time.Sleep(2 * time.Second)
 		many(t, c, "token-3")
 	})
 }
@@ -101,6 +105,44 @@ func TestTokenCacheOneCallerLeaving(t *testing.T) {
 			t.Fatal(err)
 		}
 		many(t, c, "token-1") // the request went on
+	})
+}
+
+func TestTokenCacheGivesTheOldTokenDuringARenewal(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var calls atomic.Int32
+		c := NewTokenCache(func(ctx context.Context) (Token, error) {
+			if calls.Add(1) == 1 {
+				return Token{Value: "old", ExpiresIn: time.Hour}, nil
+			}
+			<-ctx.Done() // the provider hangs
+			return Token{}, ctx.Err()
+		})
+		many(t, c, "old")
+		time.Sleep(time.Hour - 50*time.Second)
+		start := time.Now()
+		gone, cancel := context.WithCancel(t.Context())
+		cancel()
+		for range 100 {
+			if got, err := c.Get(gone); got != "old" || err != nil {
+				t.Fatal(got, err)
+			}
+		}
+		many(t, c, "old")
+		if time.Since(start) != 0 {
+			t.Fatal("waited", time.Since(start))
+		}
+		synctest.Wait()
+		if calls.Load() != 2 {
+			t.Fatal(calls.Load())
+		}
+		time.Sleep(fetchTimeout) // the renewal gives up
+		many(t, c, "old")
+		synctest.Wait()
+		if calls.Load() != 3 {
+			t.Fatal(calls.Load())
+		}
+		time.Sleep(fetchTimeout)
 	})
 }
 

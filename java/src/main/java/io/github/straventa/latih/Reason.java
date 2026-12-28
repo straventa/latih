@@ -14,7 +14,7 @@ public enum Reason {
     REPEATED_HEADER(400, "01", "a signed header is repeated"),
     /** Token requests only. */
     WRONG_CLIENT_ID(401, "00", "the client ID is not the expected one"),
-    /** Token requests only. */
+    /** {@code X-TIMESTAMP} is not in the accepted form. */
     MALFORMED_TIMESTAMP(400, "01", "the timestamp is not ISO 8601 with an offset"),
     /** Token requests only: more than 5 minutes from now. */
     STALE_TIMESTAMP(401, "00", "the timestamp is more than 5 minutes from now"),

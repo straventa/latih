@@ -48,7 +48,8 @@ function reply(
   return {
     status,
     headers: { "Content-Type": "application/json", "X-TIMESTAMP": jakarta() },
-    body: JSON.stringify({ responseCode, responseMessage: message, ...fields }),
+    // Last, so that no field can replace them.
+    body: JSON.stringify({ ...fields, responseCode, responseMessage: message }),
   };
 }
 

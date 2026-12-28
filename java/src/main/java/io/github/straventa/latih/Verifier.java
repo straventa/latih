@@ -9,6 +9,10 @@ import java.util.Map;
  *
  * <p>{@code X-EXTERNAL-ID}, {@code X-PARTNER-ID} and {@code CHANNEL-ID} are not signed. An attacker
  * can change them on a replay, so find duplicates by the reference in the verified body.
+ *
+ * <p>A right signature does not name the merchant: a provider may use one key for all its
+ * merchants. Match {@code originalReferenceNo} in the body to the one the provider returned for that
+ * order, not only your own reference.
  */
 public final class Verifier {
     private final Keys keys;
@@ -47,6 +51,9 @@ public final class Verifier {
             throws RejectedException {
         String signature = Headers.required(headers, "X-SIGNATURE", Reason.MISSING_SIGNATURE);
         String timestamp = Headers.required(headers, "X-TIMESTAMP", Reason.MISSING_TIMESTAMP);
+        // A time holds ':' too, so only the strict form keeps the signed string from being split
+        // another way. Its age is not limited.
+        TokenVerifier.unixSeconds(timestamp);
         String token = symmetric ? bearer(Headers.single(headers, "Authorization")) : null;
         byte[] decoded = Signatures.base64(signature);
         if (decoded == null) {
@@ -72,13 +79,13 @@ public final class Verifier {
         return Snap.join(method, path, token, Minify.sha256Hex(body), timestamp);
     }
 
-    /** The token in {@code Bearer <token>}. */
+    /** The token in {@code Bearer <token>}. One with ':' could be part of the signed path. */
     private static String bearer(String authorization) throws RejectedException {
         if (authorization != null) {
             int space = authorization.indexOf(' ');
             if (space > 0 && authorization.substring(0, space).equalsIgnoreCase("Bearer")) {
                 String token = authorization.substring(space + 1).strip();
-                if (!token.isEmpty()) {
+                if (!token.isEmpty() && token.indexOf(':') < 0) {
                     return token;
                 }
             }

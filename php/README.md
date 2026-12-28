@@ -2,20 +2,17 @@
 
 Verify SNAP payment callbacks, sign requests and reuse access tokens. PHP 8.2 or newer with `ext-openssl`. No other dependency, and no HTTP client: you send the requests yourself.
 
-Unofficial, not related to ASPI or any bank. It follows public SNAP documents; where they are silent or disagree, the choice is in [the assumptions](../docs/assumptions.md).
+Unofficial, not related to ASPI or any bank. It follows public SNAP documents; where they are silent or disagree, the choice is in [the assumptions](https://github.com/straventa/latih/blob/main/docs/assumptions.md).
 
 ## Install
 
-**The package is not published yet.** It is not on Packagist. To try it, point Composer at this folder of a clone:
-
 ```sh
-composer config repositories.latih path /path/to/latih/php
-composer require straventa/latih-snap:@dev
+composer require straventa/latih-snap
 ```
 
 ## A handler
 
-Plain PHP. `$orders` and `creditOnce` stand for your own code.
+Plain PHP. `$orders`, `$issuedTokens` and `creditOnce` stand for your own code.
 
 ```php
 use Straventa\LatihSnap\{Reason, Refused, Response, Verifier};
@@ -35,13 +32,23 @@ try {
     exit;
 }
 
+// HMAC only: a right signature does not say that your app gave out the token.
+if ($callback->accessToken !== null && !$issuedTokens->isValid($callback->accessToken)) {
+    Response::reject('52', Reason::InvalidToken)->send();
+    exit;
+}
+
 $paid = json_decode($callback->body, true);   // only the bytes that were signed
-$order = $orders->find($paid['originalReferenceNo'] ?? '');
+// The originalReferenceNo that the provider returned for the order.
+$order = $orders->findByProviderReference($paid['originalReferenceNo'] ?? '');
 if ($order === null) {
     Response::reject('52', Reason::TransactionNotFound)->send();
 } elseif (($paid['latestTransactionStatus'] ?? '') !== '00') {
     Response::ack('52')->send();              // noted, nothing to credit
-} elseif (($paid['amount'] ?? null) !== ['value' => $order->amount, 'currency' => 'IDR']) {
+} elseif (
+    ($paid['amount']['value'] ?? null) !== $order->amount
+    || ($paid['amount']['currency'] ?? null) !== 'IDR'
+) {
     Response::reject('52', Reason::InvalidAmount)->send();
 } else {
     creditOnce($order);                       // a unique key makes it once
@@ -57,18 +64,19 @@ The first argument of `ack` and `reject` is the service code of the callback you
 
 - Verify the raw bytes received, never a parsed and re-encoded body.
 - You set RSA or HMAC. Never guess it from the request.
-- With HMAC, check after `verify` that your app gave out the bearer token, and answer `Reason::InvalidToken` if not.
+- With HMAC, check after `verify` that your app gave out `Verified::$accessToken`, and answer `Reason::InvalidToken` if not.
 - Credit only when the status is `00`, the reference is known, and the amount and currency equal the order.
+- A provider may use one key for all its merchants, so a right signature does not say that a callback is about your order. Match `originalReferenceNo` to the one the provider returned for that order, not only your own reference.
 - Credit once: a unique key on provider and `originalReferenceNo`, written in the same database transaction as the order.
 - Answer a repeat of a paid callback with success (`2005200`). A `409` makes the provider keep sending it.
 - `X-EXTERNAL-ID`, `X-PARTNER-ID` and `CHANNEL-ID` are not signed. Do not find duplicates by them.
-- Callbacks have no age limit: a provider may resend one for hours. Token requests are refused after 5 minutes.
+- Callbacks have no age limit: a provider may resend one for hours. Their `X-TIMESTAMP` must still have the SNAP form, such as `2026-01-15T10:00:00+07:00`, or they are refused with `Reason::MalformedTimestamp`. Token requests are refused after 5 minutes.
 - A header sent twice is refused. Web servers join the two with a comma; if yours keeps only one of them, the library cannot see the other.
 - Never log the client secret, a private key or an access token.
 
 ## Laravel
 
-Give the library the raw body, `$request->getContent()`, not `$request->all()` or `$request->json()`. Put the route where CSRF protection does not apply, such as `routes/api.php`. The signed path includes any prefix, such as `/api`, so give the provider the full address. [The Laravel guide](../docs/guides/laravel.md) goes through a whole app, step by step.
+Give the library the raw body, `$request->getContent()`, not `$request->all()` or `$request->json()`. Put the route where CSRF protection does not apply, such as `routes/api.php`. The signed path includes any prefix, such as `/api`, so give the provider the full address. [The Laravel guide](https://github.com/straventa/latih/blob/main/docs/guides/laravel.md) goes through a whole app, step by step.
 
 ```php
 use Illuminate\Http\Request;
@@ -107,9 +115,11 @@ $headers = Signer::signTransaction('POST', $path, $body, $privateKeyPem);       
 
 // One token for all PHP processes that name this file. Refreshed early.
 // If that fails, the old token is given while it lasts.
+// Give each client and environment its own file.
 $tokens = new TokenCache(
     fn (): array => askForToken(),            // your HTTP call: the decoded answer
     '/var/lib/myapp/snap-token',              // a folder only your app can read
+    "$clientId $baseUrl",                     // whose token; only its hash is stored
 );
 $token = $tokens->get();
 $tokens->forget($token);                      // after the provider answers 401 xx 01
@@ -128,7 +138,7 @@ $verifier->verify($test->method, $test->path, $test->headers, $test->body);
 
 ## Example app
 
-[`example/`](example) is a shop in plain PHP with SQLite, for QRIS and virtual accounts, with the test routes `latih check` needs. It is test code. With PHP installed, after `latih init` in an empty folder:
+[`example/`](https://github.com/straventa/latih/tree/main/php/example) is a shop in plain PHP with SQLite, for QRIS and virtual accounts, with the test routes `latih check` needs. It is test code, and is not part of the installed package. In a clone of the repository, with PHP installed, after `latih init` in an empty folder:
 
 ```sh
 composer install -d /path/to/latih/php
@@ -143,6 +153,6 @@ Set `LATIH_SIGNING=hmac` if `latih.toml` says so, and remove the `#` before `rec
 
 ## Checks
 
-`./check.sh` runs the tests, including every case of `spec/vectors.json`, and `latih check` against the example with RSA and HMAC. It needs Docker, Cargo and curl, and uses the official PHP and Composer images, so PHP need not be installed. The containers use the host's network.
+In a clone of the repository, `php/check.sh` runs the tests, including every case of `spec/vectors.json`, and `latih check` against the example with RSA and HMAC. It needs Docker, Cargo and curl, and uses the official PHP and Composer images, so PHP need not be installed. The containers use the host's network.
 
 Licence: Apache 2.0.

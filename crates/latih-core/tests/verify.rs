@@ -66,6 +66,54 @@ fn a_key_without_its_pem_lines_is_not_a_secret() {
     }
 }
 
+const TS: &str = "2026-01-15T10:00:00+07:00";
+
+/// A callback to `/v1.0/x` with a right HMAC signature over `tok-123`.
+fn signed_callback<'a>(secret: &str, authorization: &'a str, body: &'a [u8]) -> Callback<'a> {
+    let request = Request {
+        method: "POST",
+        path: "/v1.0/x",
+        body,
+    };
+    let string = Signed::Symmetric {
+        request,
+        access_token: "tok-123",
+    }
+    .string_to_sign(TS)
+    .unwrap();
+    Callback {
+        method: "POST",
+        path: "/v1.0/x",
+        timestamp: Some(TS),
+        // Leaked, so that the callback can borrow it.
+        signature: Some(sign_hmac(secret, &string).unwrap().leak()),
+        authorization: Some(authorization),
+        body,
+    }
+}
+
+#[test]
+fn the_access_token_is_the_one_that_was_signed() {
+    let verifier = Verifier::hmac("secret", None).unwrap();
+    let spaced = signed_callback("secret", "bearer   tok-123 ", b"{}");
+    let verified = verifier.verify(&spaced).unwrap();
+    assert_eq!(verified.access_token.as_deref(), Some("tok-123"));
+
+    let request = Request {
+        method: "POST",
+        path: "/v1.0/x",
+        body: b"{}",
+    };
+    let string = Signed::Asymmetric { request }.string_to_sign(TS).unwrap();
+    let signature = sign_rsa(PRIVATE, &string).unwrap();
+    let callback = Callback {
+        signature: Some(&signature),
+        ..spaced
+    };
+    let verified = Verifier::rsa(PUBLIC, None).unwrap().verify(&callback);
+    assert_eq!(verified.unwrap().access_token, None);
+}
+
 #[test]
 fn debug_output_hides_tokens_bodies_and_secrets() {
     let callback = Callback {
@@ -81,11 +129,11 @@ fn debug_output_hides_tokens_bodies_and_secrets() {
         timestamp: Some("now"),
         signature: Some("c2lnbmF0dXJl"),
     };
-    let verified = Verified {
-        body: b"Kopi".to_vec(),
-        key: KeySlot::Current,
-    };
     let verifier = Verifier::hmac("tok-secret", Some("tok-next")).unwrap();
+    let verified = verifier
+        .verify(&signed_callback("tok-secret", "Bearer tok-123", b"Kopi"))
+        .unwrap();
+    assert_eq!(verified.access_token.as_deref(), Some("tok-123"));
     let shown = format!(
         "{callback:?} {token_request:?} {verified:?} {verifier:?} {:?}",
         Key::Secret("tok-secret")
@@ -102,6 +150,7 @@ fn header() -> impl Strategy<Value = Option<String>> {
         ".*".prop_map(Some),
         "(Bearer )?[A-Za-z0-9+/]{0,400}={0,2}".prop_map(Some),
         "2026-01-15T10:00:00.{0,8}".prop_map(Some),
+        Just(Some("2026-01-15T10:00:00+07:00".into())),
     ]
 }
 
