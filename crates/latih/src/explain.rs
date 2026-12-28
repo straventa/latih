@@ -200,11 +200,17 @@ pub fn run(args: Args) -> Result<u8, String> {
         },
         other => other,
     };
-    if found != Explanation::Valid {
-        if let Ok(string) = shown.string_to_sign(&timestamp) {
-            println!("Expected string to sign: {string}");
-        }
+    let valid = found == Explanation::Valid;
+    if let Ok(string) = shown.string_to_sign(&timestamp) {
+        let label = if valid { "String" } else { "Expected string" };
+        println!("{label} to sign: {string}");
+    }
+    if valid {
+        println!(
+            "The sender's signature is right, so the difference is in your app: \
+             compare this string with the one your app makes."
+        );
     }
     println!("TEST - NOT A PAYMENT");
-    Ok(u8::from(found != Explanation::Valid))
+    Ok(u8::from(!valid))
 }

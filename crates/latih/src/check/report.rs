@@ -36,7 +36,18 @@ impl Status {
     }
 }
 
+/// What a failed `paid` says besides its hint.
+pub struct Called {
+    pub url: String,
+    /// Whether `latih explain` can help with the answer.
+    pub explainable: bool,
+    /// The command that explains the saved request.
+    pub explain: Option<String>,
+}
+
 pub struct Row {
+    pub advice: Option<&'static str>,
+    pub called: Option<Called>,
     pub scenario: Scenario,
     pub status: Status,
     detail: String,
@@ -45,6 +56,8 @@ pub struct Row {
 impl Row {
     pub fn new(scenario: Scenario, status: Status, detail: &str) -> Row {
         Row {
+            advice: None,
+            called: None,
             scenario,
             status,
             detail: detail.to_string(),
@@ -52,7 +65,19 @@ impl Row {
     }
 
     fn hint(&self) -> Option<&'static str> {
-        (self.status == Status::Fail).then(|| self.scenario.hint())
+        (self.status == Status::Fail).then(|| self.advice.unwrap_or(self.scenario.hint()))
+    }
+
+    /// The lines under the hint.
+    fn more(&self) -> Vec<String> {
+        let Some(called) = &self.called else {
+            return Vec::new();
+        };
+        let mut lines = vec![format!("called: {}", called.url)];
+        if let Some(command) = &called.explain {
+            lines.push(format!("see why: {command}"));
+        }
+        lines
     }
 }
 
@@ -115,6 +140,9 @@ fn text(named: Option<&Named>, rows: &[Row]) -> String {
         if let Some(hint) = row.hint() {
             let _ = writeln!(out, "{:15}{hint}", "");
         }
+        for line in row.more() {
+            let _ = writeln!(out, "{:15}{line}", "");
+        }
     }
     let (failed, unchecked) = (count(rows, Status::Fail), count(rows, Status::NotChecked));
     let _ = writeln!(
@@ -128,12 +156,19 @@ fn json_report(product: &str, named: Option<&Named>, rows: &[Row]) -> String {
     let results: Vec<_> = rows
         .iter()
         .map(|row| {
-            json!({
+            let mut result = json!({
                 "scenario": row.scenario.name(),
                 "status": row.status.key(),
                 "detail": row.detail,
                 "hint": row.hint(),
-            })
+            });
+            if let Some(called) = &row.called {
+                result["url"] = called.url.as_str().into();
+                if let Some(command) = &called.explain {
+                    result["explain"] = command.as_str().into();
+                }
+            }
+            result
         })
         .collect();
     let mut report = json!({
@@ -185,7 +220,11 @@ fn junit(product: &str, named: Option<&Named>, rows: &[Row]) -> String {
         let detail = escape(&row.detail);
         let _ = match row.status {
             Status::Fail => {
-                let hint = escape(row.hint().unwrap_or_default());
+                let mut hint = escape(row.hint().unwrap_or_default());
+                for line in row.more() {
+                    hint.push('\n');
+                    hint.push_str(&escape(&line));
+                }
                 write!(out, "<failure message=\"{detail}\">{hint}</failure>")
             }
             Status::NotChecked => write!(out, "<skipped message=\"not checked: {detail}\"/>"),
@@ -226,7 +265,15 @@ impl Summary {
         };
         let passed = count(rows, Status::Pass);
         let mut detail = match status {
-            Status::Fail => format!("failed: {}", named(Status::Fail).join(", ")),
+            Status::Fail => {
+                let failed = named(Status::Fail);
+                let why = if failed.contains(&Scenario::Paid.name()) {
+                    format!("; run with --provider {name} to see why")
+                } else {
+                    String::new()
+                };
+                format!("failed: {}{why}", failed.join(", "))
+            }
             Status::NotChecked => {
                 format!("not checked: {}", named(Status::NotChecked).join(", "))
             }

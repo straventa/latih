@@ -14,6 +14,7 @@ const BREAKS = [
   "ignore-amount",
   "credit-failed",
   "crash-bad-input",
+  "rebuild-body",
 ];
 const BREAK = process.env.BREAK ?? "";
 if (BREAK && !BREAKS.includes(BREAK)) throw new Error(`BREAK must be one of: ${BREAKS.join(", ")}`);
@@ -214,7 +215,9 @@ function refusal(request, raw) {
   const token = request.headers.authorization?.replace(/^Bearer /i, "");
   if (hmac && !token) return [401, "01"];
   // The bytes as received, then the minified body.
-  const bodies = [raw, minify(raw.toString("utf8"))];
+  let bodies = [raw, minify(raw.toString("utf8"))];
+  // The bug: a copy that was parsed and written again.
+  if (BREAK === "rebuild-body") bodies = [JSON.stringify(JSON.parse(raw.toString("utf8")))];
   const valid = bodies.some((body) => {
     const parts = [request.method, request.url, ...(hmac ? [token] : []), sha256(body), time];
     const signed = parts.join(":");

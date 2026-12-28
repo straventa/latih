@@ -3,16 +3,17 @@
 mod callback;
 mod judge;
 mod report;
+mod saved;
 
 use crate::client::Client;
 use crate::project::{kind, Project};
 use crate::server::{self, lock, now, Shared};
 use crate::up;
-use callback::{Change, Sender};
+use callback::{Change, Message, Sender};
 use clap::ValueEnum;
 use judge::{Expect, Order, Verdicts};
 use latih_sandbox::{provider, Command, Product, Signing};
-use report::{Row, Status};
+use report::{Called, Row, Status};
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -40,6 +41,8 @@ While it runs, `check` is also the provider on the port in latih.toml, so stop
 create route made through Latih.
 
 Credit the order before you answer a callback; the probe is asked right after.
+When your app refuses `paid`, other than with 404 or 5xx, the request is kept in
+.latih/ and the report says how to give it to `latih explain`.
 With --provider all, each provider that has the product is run and gets one
 line. Your app verifies one kind of signature: `signing` in latih.toml, or rsa.
 A provider that signs the other way is `not checked`, not failed.
@@ -115,6 +118,7 @@ pub struct Args {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scenario {
     Paid,
+    RawBody,
     BadSignature,
     MissingSignature,
     TamperedBody,
@@ -132,8 +136,9 @@ pub enum Scenario {
 
 use Scenario::*;
 
-const SCENARIOS: [Scenario; 14] = [
+const SCENARIOS: [Scenario; 15] = [
     Paid,
+    RawBody,
     BadSignature,
     MissingSignature,
     TamperedBody,
@@ -153,6 +158,7 @@ impl Scenario {
     fn name(self) -> &'static str {
         match self {
             Paid => "paid",
+            RawBody => "raw-body",
             BadSignature => "bad-signature",
             MissingSignature => "missing-signature",
             TamperedBody => "tampered-body",
@@ -174,6 +180,9 @@ impl Scenario {
         match self {
             Paid => {
                 "Verify the signature over the raw body, credit the order, then answer success."
+            }
+            RawBody => {
+                "Verify the signature over the bytes as received, not over JSON you wrote again."
             }
             BadSignature => "Verify X-SIGNATURE with the provider's key and answer 401.",
             MissingSignature => {
@@ -199,6 +208,50 @@ impl Scenario {
     }
 }
 
+/// What to do about a failed `paid`, where the answer says more than the usual
+/// hint. `status` is `None` when the app gave no answer. `case` is that of the
+/// app's response code, where it has one for this service.
+fn paid_advice(
+    hmac: bool,
+    status: Option<u16>,
+    refused: bool,
+    case: Option<&str>,
+    credits: &Result<u64, String>,
+) -> Option<&'static str> {
+    let status = status?;
+    if !refused {
+        return (*credits == Ok(0))
+            .then_some("Credit the order before you answer; the probe is asked right after.");
+    }
+    match status {
+        400 => Some(
+            "The body was probably parsed before it was verified, \
+             or a required header or field was refused.",
+        ),
+        401 if hmac && case == Some("01") => Some(
+            "Your app did not recognise the access token: \
+             look it up where your token route keeps it.",
+        ),
+        401 if hmac => Some(
+            "Check the client secret in .latih/client_secret, `signing` in latih.toml, \
+             and that the body was not rebuilt before it was verified.",
+        ),
+        401 => Some(
+            "Check the key (the provider's public key .latih/provider_public.pem), `signing` \
+             in latih.toml, and that the body was not rebuilt before it was verified.",
+        ),
+        404 if case.is_some() => Some(
+            "The path is right, but your app did not find or accept the order: \
+             compare the reference and amount.",
+        ),
+        404 => {
+            Some("Wrong path? Name the one your app serves under [callback_urls] in latih.toml.")
+        }
+        500..=599 => Some("Your app failed: look in its own log."),
+        _ => None,
+    }
+}
+
 /// The action that pays an order: QRIS and virtual account, e-wallet, transfer.
 const PAY: [&str; 3] = ["pay", "approve", "complete"];
 
@@ -210,6 +263,8 @@ struct Run {
     probe: Option<String>,
     reconcile: Option<String>,
     provider: Arc<Shared>,
+    /// The callback of `paid`, to save it when that fails.
+    paid: Option<Message>,
 }
 
 impl Run {
@@ -217,7 +272,7 @@ impl Run {
     fn skipped(&self, scenario: Scenario) -> Option<&'static str> {
         match scenario {
             ForgedToken if !self.sender.hmac() => Some("only for HMAC callbacks"),
-            TamperedBody | WrongPath if !self.sender.covers_body() => {
+            RawBody | TamperedBody | WrongPath if !self.sender.covers_body() => {
                 Some("this provider's signature covers neither the body nor the path")
             }
             NotPaid | Reordered if self.product == ProductArg::Va => {
@@ -277,6 +332,7 @@ impl Run {
         let repeat = Expect::Success { repeat: true };
         let rejected = Expect::Rejected { case: 0 };
         let change = match scenario {
+            RawBody => Change::Raw,
             BadSignature => Change::OtherKey,
             TamperedBody => Change::Body,
             WrongPath => Change::Path,
@@ -300,7 +356,11 @@ impl Run {
         };
         let message = self.sender.message(order, first).await?;
         match scenario {
-            Paid => seen.add(success, self.sender.send(&message).await),
+            Paid => {
+                seen.add(success, self.sender.send(&message).await);
+                self.paid = Some(message);
+            }
+            RawBody => seen.add(success, self.sender.send(&message).await),
             BadSignature | TamperedBody | WrongPath => {
                 seen.add(rejected, self.sender.send(&message).await)
             }
@@ -362,13 +422,32 @@ impl Run {
         }
         let expected = u64::from(matches!(
             scenario,
-            Paid | DuplicateSameId | DuplicateNewId | Concurrent | Reordered | Late | Dropped
+            Paid | RawBody
+                | DuplicateSameId
+                | DuplicateNewId
+                | Concurrent
+                | Reordered
+                | Late
+                | Dropped
         ));
         let credits = match &self.probe {
             Some(url) => judge::credits(&self.client, url, self.product, &order).await,
             None => Err("no probe route in latih.toml".into()),
         };
-        seen.finish(scenario, expected, credits)
+        let (status, refused) = (seen.status(), seen.refused());
+        let advice = paid_advice(self.sender.hmac(), status, refused, seen.case(), &credits);
+        // A 404, a crash or a missing credit is not about the signature.
+        let explainable = refused && status.is_some_and(|s| s != 404 && s < 500);
+        let mut row = seen.finish(scenario, expected, credits);
+        if scenario == Paid && row.status == Status::Fail {
+            row.advice = advice;
+            row.called = Some(Called {
+                url: self.sender.shown_url(),
+                explainable,
+                explain: None,
+            });
+        }
+        row
     }
 }
 
@@ -448,9 +527,22 @@ pub async fn run(args: Args) -> Result<u8, String> {
         probe,
         reconcile,
         provider: shared,
+        paid: None,
     };
+    saved::forget(&project);
     if !all {
-        let rows = rows(&mut run).await;
+        let mut rows = rows(&mut run).await;
+        // `paid` is the first. A signature that leaves out the body is one
+        // `latih explain` cannot check.
+        let called = rows[0].called.as_mut().filter(|c| c.explainable);
+        if let (Some(called), Some(message)) = (called, &run.paid) {
+            if run.sender.covers_body() {
+                match saved::keep(&project, &run.sender.as_request(message)) {
+                    Ok(()) => called.explain = Some(saved::command(&project, run.sender.hmac())),
+                    Err(why) => eprintln!("latih: {why}"),
+                }
+            }
+        }
         let named = chosen.map(|name| report::Named {
             name,
             note: project.signing_note(),
@@ -493,4 +585,20 @@ pub async fn run(args: Args) -> Result<u8, String> {
         report::write_all(args.format, name, &results, &missing)
     );
     Ok(report::exit_code_all(&results))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_response_code_changes_what_404_and_401_mean() {
+        let advice =
+            |hmac, status, case| paid_advice(hmac, Some(status), true, case, &Ok(0)).unwrap();
+        assert!(advice(false, 404, None).contains("[callback_urls]"));
+        assert!(advice(false, 404, Some("01")).contains("the order"));
+        assert!(advice(true, 401, Some("01")).contains("access token"));
+        assert!(advice(true, 401, Some("00")).contains("client_secret"));
+        assert!(advice(false, 401, Some("01")).contains("provider_public.pem"));
+    }
 }

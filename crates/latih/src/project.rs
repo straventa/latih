@@ -122,9 +122,14 @@ impl Project {
         })
     }
 
+    /// Where a file of `.latih/` is.
+    pub fn key_file(&self, name: &str) -> PathBuf {
+        self.dir.join(KEY_DIR).join(name)
+    }
+
     /// One file of `.latih/`, without the line end.
     pub fn secret(&self, name: &str) -> Result<String, String> {
-        let text = read(&self.dir.join(KEY_DIR).join(name))?;
+        let text = read(&self.key_file(name))?;
         Ok(text.trim_end().to_string())
     }
 

@@ -37,7 +37,7 @@ Or set `provider = "midtrans"` in `latih.toml`. The flag wins over the file.
 | `faspay` | qris, va | default | RSA | default | `additionalInfo` with date, channel and merchant; va: `paymentRequestId` is the VA number | default | default | [QRIS](https://docs.faspay.co.id/merchant-integration/api-reference-1/snap/snap-qris), [VA](https://docs.faspay.co.id/merchant-integration/api-reference-1/snap/snap-virtual-account.md), [signature](https://docs.faspay.co.id/merchant-integration/api-reference-1/snap/signature-snap) |
 | `nicepay` | qris, va | `/api/v1.0/…` | RSA over `clientId\|X-TIMESTAMP`, not the body | `X-CLIENT-KEY`; no `X-PARTNER-ID`, `X-EXTERNAL-ID`, `CHANNEL-ID` | more in `additionalInfo` | default | QR 5 minutes | [QRIS](https://docs.nicepay.co.id/nicepay-api-snap-notification-qris), [VA](https://docs.nicepay.co.id/nicepay-api-snap-notification-virtual-account.md), [generate QR](https://docs.nicepay.co.id/nicepay-api-snap-registration-qris.md) |
 
-Because NICEPAY's signature covers neither the body nor the path, `tampered-body` and `wrong-path` are skipped for it.
+Because NICEPAY's signature covers neither the body nor the path, `raw-body`, `tampered-body` and `wrong-path` are skipped for it.
 
 ## Notes for each provider
 

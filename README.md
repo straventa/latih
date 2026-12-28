@@ -99,6 +99,7 @@ In a second terminal, in the same folder:
 ```console
 $ latih check
   pass         paid               2005200, 1 credit
+  pass         raw-body           2005200, 1 credit
   pass         bad-signature      4015200, 0 credits
   pass         missing-signature  4005202, 0 credits
   pass         tampered-body      4015200, 0 credits

@@ -111,6 +111,10 @@ pub struct Verdicts {
     product: ProductArg,
     /// What the app answered, without repeats.
     codes: Vec<String>,
+    /// The HTTP status of the last answer.
+    status: Option<u16>,
+    /// The 7 digit response code of the last answer.
+    code: Option<String>,
     failure: Option<String>,
     warning: Option<String>,
 }
@@ -120,6 +124,8 @@ impl Verdicts {
         Verdicts {
             product,
             codes: Vec::new(),
+            status: None,
+            code: None,
             failure: None,
             warning: None,
         }
@@ -138,6 +144,8 @@ impl Verdicts {
             .as_str()
             .filter(|c| c.len() == 7 && c.bytes().all(|b| b.is_ascii_digit()));
         let status = answer.status;
+        self.status = Some(status);
+        self.code = code.map(str::to_string);
         let got = code.map_or(format!("HTTP {status}"), str::to_string);
         if !self.codes.contains(&got) {
             self.codes.push(got.clone());
@@ -190,6 +198,23 @@ impl Verdicts {
         }
     }
 
+    pub fn status(&self) -> Option<u16> {
+        self.status
+    }
+
+    /// The case of the last response code, if it is one of this service for
+    /// that answer's HTTP status. Two digits, so a report may use it.
+    pub fn case(&self) -> Option<&str> {
+        let (status, code) = (self.status?.to_string(), self.code.as_deref()?);
+        let ours = service(self.product).is_none_or(|s| &code[3..5] == s);
+        (ours && code.starts_with(&status)).then(|| &code[5..])
+    }
+
+    /// Whether an answer was wrong, whatever the credits.
+    pub fn refused(&self) -> bool {
+        self.failure.is_some()
+    }
+
     pub fn finish(self, scenario: Scenario, expected: u64, credits: Result<u64, String>) -> Row {
         let plural = |n: u64| if n == 1 { "credit" } else { "credits" };
         let wrong_credits = match &credits {
@@ -214,6 +239,27 @@ impl Verdicts {
         match self.warning {
             Some(warning) => Row::new(scenario, Status::Warn, &format!("{warning}; {detail}")),
             None => Row::new(scenario, Status::Pass, &detail),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_code_of_this_service_and_status_has_a_case() {
+        for (status, code, case) in [
+            (404, "4045213", Some("13")),
+            (401, "4015201", Some("01")),
+            (404, "4040000", None),
+            (404, "2005200", None),
+            (404, "404", None),
+        ] {
+            let mut seen = Verdicts::new(ProductArg::Qris);
+            let body = json!({ "responseCode": code }).to_string().into_bytes();
+            seen.add(Expect::Answered, Ok(Answer { status, body }));
+            assert_eq!(seen.case(), case, "{status} {code}");
         }
     }
 }

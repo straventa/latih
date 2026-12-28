@@ -40,5 +40,6 @@ Each value of `BREAK` switches in one real bug. `latih check` then fails these s
 | `ignore-amount` | any amount is credited | `wrong-amount` |
 | `credit-failed` | a failed payment is credited | `not-paid` |
 | `crash-bad-input` | a missing header crashes the handler | `missing-signature` |
+| `rebuild-body` | the body is parsed and written again before it is verified | `raw-body` |
 
 `late` fails only when latih.toml has a `reconcile_path`: the app then learns of the payment from a query first and from the callback second.

@@ -10,6 +10,8 @@ Fix `paid` first. While it fails, nothing else is checked.
 
 A correct callback for an unpaid order. Your app must answer `2005200` and credit the order once.
 
+The report names the URL that was called. When your app refuses the callback, other than with 404 or 5xx, the request is kept in `.latih/paid_request.txt` and the report prints the `latih explain` command for it. Run it as printed. If it says the signature is correct, the difference is in your app: compare the string it shows with the one your app makes. The file is removed at the start of each run. It can hold a test access token, so do not share it.
+
 **It answers 401 or 500.** Most often the body was parsed before the signature was checked. The signature covers the bytes as sent, not your copy of them:
 
 <!-- doc: breaks paid -->
@@ -19,13 +21,54 @@ A correct callback for an unpaid order. Your app must answer `2005200` and credi
 -app.use(payments);
 ```
 
+**It answers 400.** The body was probably parsed before it was verified, as above, or your app refuses a header or field it expects.
+
+**It answers 404.** With a response code of this callback, such as `4045201` for QRIS, the path is right: your app did not find or accept the order, so compare the reference and amount. Without one, nothing answers at the path that was called. If your app serves the callback on another path, name it under `[callback_urls]` in `latih.toml`.
+
+**With `hmac` it answers 401 with case `01`**, such as `4015201`. Your app did not recognise the access token: look it up where your token route keeps it.
+
 **It still answers 401.** Run [`latih explain`](../../README.md#why-is-my-signature-wrong) on the request. Look also at:
 
-- the key: it must be the provider's public key, `.latih/provider_public.pem`, not your own
+- the key: with `rsa` it must be the provider's public key, `.latih/provider_public.pem`, not your own; with `hmac`, the client secret
 - `signing` in `latih.toml`: your app must use the same, `rsa` or `hmac`
 - a proxy or a route prefix that changes the path: use the path as it was sent
 
+**It answers 500 or another 5xx.** Look in your app's own log.
+
 **It answers 200 with 0 credits.** Credit the order before you answer. If a queue does it later, let the queue run at once in tests.
+
+## `raw-body`
+
+A correct callback whose JSON holds bytes that change when it is written again: `\/` next to `/`, and `\u00e9` next to `é`. Your app must answer `2005200` and credit the order once.
+
+**The bug:** your app parses the JSON, writes it again, and verifies that copy. The signature covers the bytes as sent. JavaScript, PHP and other languages do not write every character the way it came, so a real callback with such bytes is refused and the order stays unpaid. No provider was seen sending them; the rule is still to verify what you received.
+
+**The fix:** keep the raw body, verify those bytes, and parse the same bytes afterwards.
+
+<!-- doc: breaks raw-body -->
+```diff
+-    body: Buffer.from(JSON.stringify(JSON.parse(req.body))),
++    body: req.body,
+```
+
+**Express.** `express.raw` on the callback route, mounted before `express.json()`, gives the bytes as `req.body`. If `express.json()` must see the route too, let it keep a copy:
+
+<!-- doc: skip the same fix where express.json() is used for every route -->
+```diff
+-app.use(express.json());
++app.use(express.json({ verify: (req, res, raw) => (req.rawBody = raw) }));
+@@
+-    body: Buffer.from(JSON.stringify(req.body)),
++    body: req.rawBody,
+```
+
+**Laravel.** Take `$request->getContent()`. Never build the body again from `$request->all()` or `$request->json()`:
+
+<!-- doc: skip the app of this part is in JavaScript; the Laravel guide already reads the raw bytes -->
+```diff
+-    json_encode($request->all()),
++    $request->getContent(),
+```
 
 ## `bad-signature`
 

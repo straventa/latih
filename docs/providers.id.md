@@ -37,7 +37,7 @@ Atau tulis `provider = "midtrans"` di `latih.toml`. Flag mengalahkan isi file.
 | `faspay` | qris, va | bawaan | RSA | bawaan | `additionalInfo` berisi tanggal, channel, dan merchant; va: `paymentRequestId` sama dengan nomor VA | bawaan | bawaan | [QRIS](https://docs.faspay.co.id/merchant-integration/api-reference-1/snap/snap-qris), [VA](https://docs.faspay.co.id/merchant-integration/api-reference-1/snap/snap-virtual-account.md), [signature](https://docs.faspay.co.id/merchant-integration/api-reference-1/snap/signature-snap) |
 | `nicepay` | qris, va | `/api/v1.0/…` | RSA atas `clientId\|X-TIMESTAMP`, tanpa body | `X-CLIENT-KEY`; tanpa `X-PARTNER-ID`, `X-EXTERNAL-ID`, `CHANNEL-ID` | isi `additionalInfo` lebih banyak | bawaan | QR 5 menit | [QRIS](https://docs.nicepay.co.id/nicepay-api-snap-notification-qris), [VA](https://docs.nicepay.co.id/nicepay-api-snap-notification-virtual-account.md), [buat QR](https://docs.nicepay.co.id/nicepay-api-snap-registration-qris.md) |
 
-Karena signature NICEPAY tidak mencakup body maupun path, `tampered-body` dan `wrong-path` dilewati untuk penyedia ini.
+Karena signature NICEPAY tidak mencakup body maupun path, `raw-body`, `tampered-body` dan `wrong-path` dilewati untuk penyedia ini.
 
 ## Catatan per penyedia
 

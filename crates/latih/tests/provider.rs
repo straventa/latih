@@ -123,6 +123,13 @@ fn own_url(name: &str, key: &str, served: &str) {
         paid["detail"].as_str().unwrap().contains("4045201"),
         "{paid}"
     );
+    // So the hint is about the order, not the path, and explain cannot help.
+    let hint = paid["hint"].as_str().unwrap();
+    assert!(
+        hint.contains("the order") && !hint.contains("[callback_urls]"),
+        "{paid}"
+    );
+    assert!(paid.get("explain").is_none(), "{paid}");
 }
 
 #[test]
@@ -170,10 +177,10 @@ fn a_signature_without_the_body_skips_what_it_cannot_show() {
         .iter()
         .filter(|row| {
             let scenario = row["scenario"].as_str().unwrap();
-            ["tampered-body", "wrong-path"].contains(&scenario)
+            ["raw-body", "tampered-body", "wrong-path"].contains(&scenario)
         })
         .collect();
-    assert_eq!(found.len(), 2, "{report}");
+    assert_eq!(found.len(), 3, "{report}");
     for row in found {
         assert_eq!(row["status"], "skipped", "{row}");
         assert!(row["detail"].as_str().unwrap().contains("neither"), "{row}");
@@ -530,6 +537,20 @@ fn check_sends_each_providers_callback() {
         let amount = json!({ "value": "10000.00", "currency": "IDR" });
         let money = sent.get("amount").unwrap_or(&sent["paidAmount"]);
         assert_eq!(money, &amount, "{who}");
+        // `raw-body` is next, where the signature covers the body.
+        if signed != ClientKey {
+            assert_eq!(report["results"][1]["status"], "pass", "{who}: {report}");
+            let raw = received.lock().unwrap()[1].clone();
+            verify(&dir, signed, &raw);
+            let text = String::from_utf8(raw.body.clone()).unwrap();
+            assert!(text.contains(r#""a\/b/c é \u00e9""#), "{who}: {text}");
+            let extra = format!("{info} latihRawBody");
+            assert_eq!(
+                fields(&raw.json()["additionalInfo"]),
+                sorted(&extra),
+                "{who}"
+            );
+        }
     }
 }
 

@@ -10,6 +10,8 @@ Perbaiki `paid` lebih dulu. Selama itu gagal, yang lain tidak diperiksa.
 
 Callback yang benar untuk order yang belum dibayar. Aplikasi Anda harus menjawab `2005200` dan mencatat pembayaran satu kali.
 
+Laporannya menyebut URL yang dipanggil. Kalau aplikasi Anda menolak callback itu, selain dengan 404 atau 5xx, request-nya disimpan di `.latih/paid_request.txt` dan laporan menampilkan perintah `latih explain` untuk file itu. Jalankan persis seperti yang ditampilkan. Kalau hasilnya signature benar, bedanya ada di aplikasi Anda: bandingkan string yang ditampilkan dengan yang dibuat aplikasi Anda. File itu dihapus setiap kali pemeriksaan dimulai. Isinya bisa memuat access token uji coba, jadi jangan dibagikan.
+
 **Jawabannya 401 atau 500.** Paling sering karena body sudah di-parse sebelum signature diperiksa. Signature mencakup byte persis seperti yang dikirim, bukan hasil susun ulang di aplikasi Anda:
 
 ```diff
@@ -18,13 +20,54 @@ Callback yang benar untuk order yang belum dibayar. Aplikasi Anda harus menjawab
 -app.use(payments);
 ```
 
+**Jawabannya 400.** Kemungkinan body di-parse sebelum diverifikasi, seperti di atas, atau aplikasi Anda menolak header atau field yang diharapkannya.
+
+**Jawabannya 404.** Dengan response code milik callback ini, misalnya `4045201` untuk QRIS, path-nya sudah benar: aplikasi Anda tidak menemukan atau tidak menerima order itu, jadi bandingkan reference dan amount. Tanpa kode itu, tidak ada yang menjawab di path yang dipanggil. Kalau aplikasi Anda menerima callback di path lain, sebutkan di `[callback_urls]` pada `latih.toml`.
+
+**Dengan `hmac` jawabannya 401 dengan case `01`**, misalnya `4015201`. Aplikasi Anda tidak mengenali access token-nya: cari token itu di tempat route token Anda menyimpannya.
+
 **Jawabannya masih 401.** Jalankan [`latih explain`](../../../README.id.md#mengapa-signature-saya-salah) pada request itu. Periksa juga:
 
-- kuncinya: harus kunci publik penyedia, `.latih/provider_public.pem`, bukan milik Anda sendiri
+- kuncinya: untuk `rsa` harus kunci publik penyedia, `.latih/provider_public.pem`, bukan milik Anda sendiri; untuk `hmac`, client secret
 - `signing` di `latih.toml`: aplikasi Anda harus memakai yang sama, `rsa` atau `hmac`
 - proxy atau prefix route yang mengubah path: pakai path seperti saat dikirim
 
+**Jawabannya 500 atau 5xx lain.** Lihat log aplikasi Anda.
+
 **Jawabannya 200 dengan 0 credits.** Catat pembayaran sebelum menjawab. Kalau itu dikerjakan oleh queue, jalankan queue-nya langsung saat pengujian.
+
+## `raw-body`
+
+Callback yang benar, dengan JSON berisi byte yang berubah kalau ditulis ulang: `\/` di samping `/`, dan `\u00e9` di samping `é`. Aplikasi Anda harus menjawab `2005200` dan mencatat pembayaran satu kali.
+
+**Bug-nya:** aplikasi Anda mem-parse JSON, menulisnya lagi, lalu memverifikasi salinan itu. Signature mencakup byte persis seperti yang dikirim. JavaScript, PHP, dan bahasa lain tidak selalu menulis setiap karakter seperti saat diterima, sehingga callback asli dengan byte seperti itu ditolak dan order tetap belum dibayar. Belum ada penyedia yang terlihat mengirimnya; aturannya tetap: verifikasi apa yang Anda terima.
+
+**Perbaikannya:** simpan body mentah, verifikasi byte itu, lalu parse byte yang sama.
+
+<!-- doc: breaks raw-body -->
+```diff
+-    body: Buffer.from(JSON.stringify(JSON.parse(req.body))),
++    body: req.body,
+```
+
+**Express.** `express.raw` pada route callback, dipasang sebelum `express.json()`, memberikan byte itu sebagai `req.body`. Kalau `express.json()` juga harus memproses route itu, minta ia menyimpan salinannya:
+
+<!-- doc: skip the same fix where express.json() is used for every route -->
+```diff
+-app.use(express.json());
++app.use(express.json({ verify: (req, res, raw) => (req.rawBody = raw) }));
+@@
+-    body: Buffer.from(JSON.stringify(req.body)),
++    body: req.rawBody,
+```
+
+**Laravel.** Pakai `$request->getContent()`. Jangan pernah menyusun ulang body dari `$request->all()` atau `$request->json()`:
+
+<!-- doc: skip the app of this part is in JavaScript; the Laravel guide already reads the raw bytes -->
+```diff
+-    json_encode($request->all()),
++    $request->getContent(),
+```
 
 ## `bad-signature`
 

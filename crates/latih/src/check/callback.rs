@@ -32,7 +32,16 @@ pub enum Change {
     Amount,
     Status(&'static str),
     UnknownToken,
+    /// Signed correctly, with bytes that change when the JSON is written again.
+    Raw,
 }
+
+/// A JSON string whose bytes no usual JSON writer keeps: an escaped and a plain
+/// slash, and a raw and an escaped accented letter. JavaScript and PHP rewrite
+/// these in opposite directions.
+const RAW: &str = r#""a\/b/c é \u00e9""#;
+/// Stands in the JSON value where `RAW` goes in the bytes.
+const RAW_MARK: &str = "latih-raw-bytes";
 
 /// A callback ready to send, as often as wanted.
 pub struct Message {
@@ -184,7 +193,12 @@ impl Sender {
             if let Some(profile) = self.profile {
                 profile.shape(&mut body, shaped_at);
             }
-            body.to_string().into_bytes()
+            if change != Change::Raw {
+                return body.to_string().into_bytes();
+            }
+            body["additionalInfo"]["latihRawBody"] = RAW_MARK.into();
+            let mark = format!("\"{RAW_MARK}\"");
+            body.to_string().replace(&mark, RAW).into_bytes()
         };
         let signed_body = shaped(content.clone());
         if change == Change::Body {
@@ -263,6 +277,24 @@ impl Sender {
         })
     }
 
+    /// Where callbacks go, without what may hold a secret: user info and query.
+    pub fn shown_url(&self) -> String {
+        shown(&self.url)
+    }
+
+    /// A callback in the form `latih explain --request` reads.
+    pub fn as_request(&self, message: &Message) -> Vec<u8> {
+        let path = url_path(&self.url).unwrap_or("/");
+        let mut text = format!("POST {path} HTTP/1.1\n");
+        for (name, value) in &message.headers {
+            text.push_str(&format!("{name}: {value}\n"));
+        }
+        text.push('\n');
+        let mut bytes = text.into_bytes();
+        bytes.extend_from_slice(&message.body);
+        bytes
+    }
+
     /// The call holds its own copies, so several can run at once.
     pub fn send(
         &self,
@@ -271,5 +303,29 @@ impl Sender {
         let (client, url) = (self.client.clone(), self.url.clone());
         let (headers, body) = (message.headers.clone(), message.body.clone());
         async move { client.send("POST", &url, &headers, body, ANSWER_TIME).await }
+    }
+}
+
+fn shown(url: &str) -> String {
+    let (scheme, rest) = url.split_once("://").unwrap_or(("http", url));
+    let (authority, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+    let host = authority.rsplit('@').next().unwrap_or_default();
+    let rest = format!("{host}{path}");
+    let rest = rest.split(['?', '#']).next().unwrap_or_default();
+    format!("{scheme}://{rest}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_shown_address_holds_no_user_info_or_query() {
+        for url in [
+            "http://user:pass@127.0.0.1:3000/a?key=secret",
+            "http://user:pa?ss@127.0.0.1:3000/a#secret",
+        ] {
+            assert_eq!(shown(url), "http://127.0.0.1:3000/a");
+        }
     }
 }

@@ -52,14 +52,14 @@ fn key_pair() -> Result<(String, String), String> {
 }
 
 /// Makes a file only its owner can read. It never replaces one.
-fn create(path: &Path, text: &str) -> Result<(), String> {
+pub fn create(path: &Path, text: &[u8]) -> Result<(), String> {
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     options
         .open(path)
-        .and_then(|mut file| file.write_all(text.as_bytes()))
+        .and_then(|mut file| file.write_all(text))
         .map_err(|e| format!("cannot write {}: {e}", path.display()))
 }
 
@@ -92,8 +92,8 @@ pub fn run() -> Result<(), String> {
     ];
     let written = files
         .iter()
-        .try_for_each(|(name, text)| create(&Path::new(KEY_DIR).join(name), text))
-        .and_then(|()| create(Path::new(SETTINGS_FILE), SETTINGS));
+        .try_for_each(|(name, text)| create(&Path::new(KEY_DIR).join(name), text.as_bytes()))
+        .and_then(|()| create(Path::new(SETTINGS_FILE), SETTINGS.as_bytes()));
     if written.is_err() {
         // Made just now, so nothing of the developer's is removed.
         let _ = fs::remove_dir_all(KEY_DIR);
