@@ -10,7 +10,7 @@ You need Node 24, and `latih` [installed](../../README.md#install).
 
 ## 1. Install the library
 
-`latih-snap` verifies callbacks and signs requests. It is not on npm yet, so build it from a clone of [the repository](https://github.com/straventa/latih) and keep the file in your app:
+`latih-snap` verifies callbacks and signs requests. It is not on npm yet, so get the code with `git clone --branch v0.1.0 https://github.com/straventa/latih`, build the library from that clone and keep the file in your app:
 
 ```sh
 export LATIH=/path/to/your/clone

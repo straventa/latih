@@ -36,7 +36,7 @@ const PARTS = {
   readme: ["README.md"],
   docker: ["README.md"],
   express: [`${guides}/express.md`, `${guides}/github-actions.md`, `${guides}/fix-failed-checks.md`],
-  laravel: [`${guides}/laravel.md`],
+  laravel: [`${guides}/laravel.md`, `${guides}/github-actions.md`],
 };
 const LIMIT = 15 * 60_000;
 // PHP and Composer in one image, the one php/check.sh uses.
@@ -249,7 +249,7 @@ exec docker run --rm --init --network host --label ${this.label} --user "$(id -u
 
   /** The `run` steps of a workflow, one after another in one shell. */
   async steps({ code, value, at }) {
-    const left = value.split(",").map((name) => name.trim());
+    const left = value.split(",").map((name) => name.trim()).filter(Boolean);
     const commands = [];
     for (const step of code.split(/^ {6}- /m).slice(1)) {
       const name = /^\s*name: (.*)$/m.exec(step)?.[1];
@@ -333,7 +333,10 @@ async function follow(part) {
   process.once("SIGINT", interrupted).once("SIGTERM", interrupted);
   try {
     for (const page of PARTS[part]) {
-      const steps = read(page).filter((step) => step.part === (part === "docker" ? "docker" : ""));
+      const all = read(page);
+      // What is marked for this part, or else what has no mark.
+      const own = all.some((step) => step.part === part) ? part : "";
+      const steps = all.filter((step) => step.part === own);
       assert(steps.length, `${page} has nothing for ${part}`);
       for (const step of steps) {
         console.log(`${step.at} ${step.verb}`);

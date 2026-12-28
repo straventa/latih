@@ -2,7 +2,7 @@
 
 [English](../laravel.md) · [Express](express.md) · [GitHub Actions](github-actions.md) · [Memperbaiki pemeriksaan yang gagal](fix-failed-checks.md)
 
-Di akhir panduan ini, aplikasi Anda bisa membuat order QRIS, menerima callback pembayaran, dan mencatat pembayarannya tepat satu kali, dan `latih check` lulus. Waktunya sekitar 20 menit. Langkah yang sama berlaku untuk virtual account, e-wallet, dan transfer; hanya path dan field-nya yang berbeda.
+Di akhir panduan ini, aplikasi Anda bisa membuat order QRIS, menerima callback pembayaran, dan mencatat pembayarannya tepat satu kali; `latih check` pun lulus. Waktunya sekitar 20 menit. Langkah yang sama berlaku untuk virtual account, e-wallet, dan transfer; hanya path dan field-nya yang berbeda.
 
 Anda perlu Laravel 13 dengan database, dan `latih` yang [sudah dipasang](../../../README.id.md#memasang).
 
@@ -10,7 +10,7 @@ Anda perlu Laravel 13 dengan database, dan `latih` yang [sudah dipasang](../../.
 
 ## 1. Pasang library
 
-`straventa/latih-snap` memverifikasi callback dan menandatangani request. Library ini belum ada di Packagist, jadi arahkan Composer ke hasil clone [repositorinya](https://github.com/straventa/latih). Di folder aplikasi Anda:
+`straventa/latih-snap` memverifikasi callback dan menandatangani request. Library ini belum ada di Packagist, jadi ambil kodenya dengan `git clone --branch v0.1.0 https://github.com/straventa/latih` dan arahkan Composer ke hasil clone itu. Di folder aplikasi Anda:
 
 ```sh
 export LATIH=/path/to/your/clone
@@ -38,7 +38,7 @@ printf '%s\n' .latih/ latih.toml >>.gitignore
 
 Lalu buka `latih.toml` dan hapus tanda `#` di depan `reconcile_path`.
 
-Di produksi, nama yang sama berisi nilai dari penyedia Anda, tanpa `LATIH_TEST_ROUTES`.
+Di produksi, nama yang sama berisi nilai dari penyedia Anda, tanpa `LATIH_TEST_ROUTES`. Kedua file kunci adalah path di dalam folder aplikasi Anda, bukan path absolut. Jangan masukkan ke git atau ke `public/`.
 
 `config/snap.php`:
 
@@ -247,7 +247,7 @@ class QrOrders
         if (($paid['latestTransactionStatus'] ?? '') !== '00') {
             return Response::ack('52');
         }
-        if (($paid['amount'] ?? null) != ['value' => $order->amount, 'currency' => 'IDR']) {
+        if (($paid['amount']['value'] ?? null) !== $order->amount || ($paid['amount']['currency'] ?? null) !== 'IDR') {
             return Response::reject('52', Reason::InvalidAmount);
         }
         $this->credit($order);
@@ -318,7 +318,7 @@ Route::post('/latih/reconcile', function (Request $request, QrOrders $orders) {
 });
 ```
 
-Muat keduanya di `app/Providers/AppServiceProvider.php`. Route yang dimuat di sini tidak terkena pemeriksaan CSRF, yang memang tidak mungkin dilewati oleh penyedia:
+Muat keduanya di `app/Providers/AppServiceProvider.php`. Route yang dimuat di sini tidak terkena pemeriksaan CSRF; penyedia tidak mungkin lolos dari pemeriksaan itu:
 
 ```diff
      public function boot(): void

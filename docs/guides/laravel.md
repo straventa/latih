@@ -10,7 +10,7 @@ You need Laravel 13 with a database, and `latih` [installed](../../README.md#ins
 
 ## 1. Install the library
 
-`straventa/latih-snap` verifies callbacks and signs requests. It is not on Packagist yet, so point Composer at a clone of [the repository](https://github.com/straventa/latih). In the folder of your app:
+`straventa/latih-snap` verifies callbacks and signs requests. It is not on Packagist yet, so get the code with `git clone --branch v0.1.0 https://github.com/straventa/latih` and point Composer at that clone. In the folder of your app:
 
 <!-- doc: also
 composer create-project --no-interaction --no-progress --prefer-dist laravel/laravel:^13.0 shop
@@ -43,7 +43,7 @@ printf '%s\n' .latih/ latih.toml >>.gitignore
 Then open `latih.toml` and remove the `#` before `reconcile_path`.
 
 <!-- doc: also sed -i.bak 's/^# reconcile_path/reconcile_path/' latih.toml -->
-In production the same names hold the values from your provider, without `LATIH_TEST_ROUTES`.
+In production the same names hold the values from your provider, without `LATIH_TEST_ROUTES`. The two key files are paths inside the folder of your app, not absolute paths. Keep them out of git and out of `public/`.
 
 `config/snap.php`:
 
@@ -256,7 +256,7 @@ class QrOrders
         if (($paid['latestTransactionStatus'] ?? '') !== '00') {
             return Response::ack('52');
         }
-        if (($paid['amount'] ?? null) != ['value' => $order->amount, 'currency' => 'IDR']) {
+        if (($paid['amount']['value'] ?? null) !== $order->amount || ($paid['amount']['currency'] ?? null) !== 'IDR') {
             return Response::reject('52', Reason::InvalidAmount);
         }
         $this->credit($order);

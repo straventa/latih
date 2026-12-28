@@ -10,7 +10,7 @@ Perbaiki `paid` lebih dulu. Selama itu gagal, yang lain tidak diperiksa.
 
 Callback yang benar untuk order yang belum dibayar. Aplikasi Anda harus menjawab `2005200` dan mencatat pembayaran satu kali.
 
-**Jawabannya 401 atau 500.** Paling sering karena body sudah di-parse sebelum signature diperiksa. Signature mencakup byte yang dikirim, bukan salinan Anda:
+**Jawabannya 401 atau 500.** Paling sering karena body sudah di-parse sebelum signature diperiksa. Signature mencakup byte persis seperti yang dikirim, bukan hasil susun ulang di aplikasi Anda:
 
 ```diff
 +app.use(payments);
@@ -28,7 +28,7 @@ Callback yang benar untuk order yang belum dibayar. Aplikasi Anda harus menjawab
 
 ## `bad-signature`
 
-Callback ditandatangani dengan kunci lain. Tanpa pemeriksaan ini, siapa pun yang tahu alamat Anda bisa menandai order sebagai sudah dibayar. Berhentilah kalau signature-nya salah; menulisnya ke log saja tidak cukup:
+Callback ditandatangani dengan kunci lain. Tanpa pemeriksaan ini, siapa pun yang tahu alamat Anda bisa menandai order sebagai sudah dibayar. Hentikan pemrosesan kalau signature-nya salah; mencatatnya di log saja tidak cukup:
 
 ```diff
 -  if (!result.ok) console.warn(result.reason);
@@ -39,7 +39,7 @@ Callback ditandatangani dengan kunci lain. Tanpa pemeriksaan ini, siapa pun yang
 
 ## `missing-signature`
 
-Callback datang tanpa `X-SIGNATURE`, lalu dengan isi kosong. Jawab dengan 4xx. Crash, yang menjawab 500, juga dianggap gagal, dan sering terjadi karena header dibaca sebelum diperiksa:
+Callback datang tanpa `X-SIGNATURE`, lalu dengan `X-SIGNATURE` yang kosong. Jawab dengan 4xx. Crash, yang menjawab 500, juga dianggap gagal, dan sering terjadi karena header dibaca sebelum diperiksa:
 
 ```diff
  function handle(req) {
@@ -80,7 +80,7 @@ Callback-nya asli, tetapi isinya mengatakan pembayaran gagal. Callback tidak ber
 
 ## `duplicate-same-id`
 
-Callback yang sama datang dua kali, dan itu wajar: penyedia mengulanginya kalau jawaban Anda lambat atau hilang. Biarkan database hanya mengizinkan satu catatan untuk setiap referensi, dan jawab pengulangannya dengan sukses:
+Callback yang sama datang dua kali, dan itu wajar: penyedia mengulanginya kalau jawaban Anda lambat atau hilang. Atur database agar hanya mengizinkan satu catatan untuk setiap referensi, dan jawab pengulangannya dengan sukses:
 
 ```diff
    CREATE TABLE IF NOT EXISTS credits (
@@ -108,7 +108,7 @@ Pembayaran yang sama datang dua kali, masing-masing dengan `X-EXTERNAL-ID` yang 
 
 ## `concurrent`
 
-Callback yang sama datang lima kali bersamaan. Pola "lihat dulu sudah dibayar atau belum, lalu catat" gagal di sini: kelimanya melihat sebelum ada satu pun yang menulis. Kerjakan keduanya dalam satu langkah di database, dengan unique key seperti pada [`duplicate-same-id`](#duplicate-same-id), atau kunci order di dalam transaksi.
+Callback yang sama datang lima kali bersamaan. Pola "lihat dulu sudah dibayar atau belum, lalu catat" gagal di sini: kelimanya melihat sebelum ada satu pun yang menulis. Kerjakan keduanya dalam satu langkah di database, dengan unique key seperti pada [`duplicate-same-id`](#duplicate-same-id), atau lakukan lock pada order itu di dalam transaksi.
 
 ## `reordered`
 

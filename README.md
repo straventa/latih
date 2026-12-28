@@ -17,7 +17,7 @@ Try it in your browser: **https://straventa.github.io/latih/**
 
 ## Install
 
-For a Mac with Apple silicon, or Linux on x86_64 or ARM. Download and unpack it:
+For a Mac with Apple silicon, or Linux on x86_64 or 64-bit ARM with glibc 2.34 or newer, such as Ubuntu 22.04 or Debian 12 (not Alpine). Download and unpack it:
 
 ```sh
 case "$(uname -sm)" in
@@ -58,7 +58,7 @@ For the web page of `latih up`, run `scripts/build-web.sh` before `cargo install
 
 ## Five minutes
 
-This uses the example app in [`examples/node-receiver`](examples/node-receiver), which needs Node 20 or newer. Set `LATIH` to the folder of your clone, in every terminal you use:
+This uses the example app in [`examples/node-receiver`](examples/node-receiver), which needs Node 20 or newer. If you installed a release file, get the code first: `git clone --branch v0.1.0 https://github.com/straventa/latih`. Set `LATIH` to the folder of your clone, in every terminal you use:
 
 ```sh
 export LATIH=/path/to/your/clone

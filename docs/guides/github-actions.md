@@ -81,6 +81,50 @@ Run it once for each product your app takes, for example:
       - run: latih check --product va --format junit >latih-va.xml
 ```
 
+## Laravel
+
+The build needs its own copy of the library, because the folder of your clone is not there. In [your app](laravel.md), run this once, then commit `packages/`, `composer.json` and `composer.lock`:
+
+<!-- doc: part laravel -->
+```sh
+mkdir -p packages && cp -R "$LATIH/php" packages/latih-snap
+composer config repositories.latih path packages/latih-snap
+composer update straventa/latih-snap
+```
+
+In the workflow, use these steps in place of `setup-node` and those from `npm ci` to `check the callbacks`. Put them after `install latih`:
+
+<!-- doc: also rm -rf .latih latih.toml latih.toml.bak .env vendor database/database.sqlite -->
+<!-- doc: steps -->
+```yaml
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+      - run: composer install --no-interaction
+      - name: start the app
+        run: |
+          latih init
+          sed -i.bak 's/^# reconcile_path/reconcile_path/' latih.toml
+          cp .env.example .env
+          cat >>.env <<END
+
+          SNAP_URL=http://127.0.0.1:8520
+          SNAP_CLIENT_ID=$(cat .latih/client_id)
+          SNAP_CLIENT_SECRET=$(cat .latih/client_secret)
+          SNAP_PRIVATE_KEY_FILE=.latih/app_private.pem
+          SNAP_PROVIDER_KEY_FILE=.latih/provider_public.pem
+          LATIH_TEST_ROUTES=true
+          END
+          touch database/database.sqlite
+          php artisan key:generate
+          php artisan migrate --force
+          PHP_CLI_SERVER_WORKERS=6 php artisan serve --port=3000 --no-reload >app.log 2>&1 &
+          curl -s -o /dev/null --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:3000
+      - name: check the callbacks
+        run: latih check --format junit >latih.xml
+```
+
+<!-- doc: part -->
 ## Another language
 
-Only the steps that install and start your app change. For [Laravel](laravel.md), install with `composer install`, prepare `.env` and the database, and start it with the command from that guide.
+Only the steps that install and start your app change. The rest stays the same.

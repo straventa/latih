@@ -4,7 +4,7 @@
 
 Dengan workflow ini, perubahan yang merusak callback pembayaran akan menggagalkan build. Tidak perlu akun, secret, atau bank: kuncinya dibuat baru setiap kali berjalan.
 
-Workflow ini memakai aplikasi dan `latih-setup.sh` dari [panduan Express](express.md). Commit `latih-setup.sh`, `vendor/`, dan `package-lock.json`, tetapi jangan `.latih/`, `latih.toml`, atau `.env.latih`.
+Workflow ini memakai aplikasi dan `latih-setup.sh` dari [panduan Express](express.md). Commit `latih-setup.sh`, `vendor/`, dan `package-lock.json`, tetapi jangan commit `.latih/`, `latih.toml`, atau `.env.latih`.
 
 Simpan ini sebagai `.github/workflows/payments.yml`:
 
@@ -75,6 +75,46 @@ Jalankan sekali untuk setiap produk yang dipakai aplikasi Anda, misalnya:
       - run: latih check --product va --format junit >latih-va.xml
 ```
 
+## Laravel
+
+Build perlu salinan library-nya sendiri, karena folder hasil clone Anda tidak ada di sana. Di [aplikasi Anda](laravel.md), jalankan ini sekali, lalu commit `packages/`, `composer.json`, dan `composer.lock`:
+
+```sh
+mkdir -p packages && cp -R "$LATIH/php" packages/latih-snap
+composer config repositories.latih path packages/latih-snap
+composer update straventa/latih-snap
+```
+
+Di workflow, pakai langkah-langkah ini sebagai pengganti `setup-node` dan langkah dari `npm ci` sampai `check the callbacks`. Letakkan setelah `install latih`:
+
+```yaml
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+      - run: composer install --no-interaction
+      - name: start the app
+        run: |
+          latih init
+          sed -i.bak 's/^# reconcile_path/reconcile_path/' latih.toml
+          cp .env.example .env
+          cat >>.env <<END
+
+          SNAP_URL=http://127.0.0.1:8520
+          SNAP_CLIENT_ID=$(cat .latih/client_id)
+          SNAP_CLIENT_SECRET=$(cat .latih/client_secret)
+          SNAP_PRIVATE_KEY_FILE=.latih/app_private.pem
+          SNAP_PROVIDER_KEY_FILE=.latih/provider_public.pem
+          LATIH_TEST_ROUTES=true
+          END
+          touch database/database.sqlite
+          php artisan key:generate
+          php artisan migrate --force
+          PHP_CLI_SERVER_WORKERS=6 php artisan serve --port=3000 --no-reload >app.log 2>&1 &
+          curl -s -o /dev/null --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:3000
+      - name: check the callbacks
+        run: latih check --format junit >latih.xml
+```
+
 ## Bahasa lain
 
-Yang berubah hanya langkah untuk memasang dan menjalankan aplikasi. Untuk [Laravel](laravel.md), pasang dengan `composer install`, siapkan `.env` dan database, lalu jalankan dengan perintah dari panduan itu.
+Yang berubah hanya langkah untuk memasang dan menjalankan aplikasi. Sisanya tetap sama.

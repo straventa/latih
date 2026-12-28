@@ -2,7 +2,7 @@
 
 [English](../express.md) · [Laravel](laravel.md) · [GitHub Actions](github-actions.md) · [Memperbaiki pemeriksaan yang gagal](fix-failed-checks.md)
 
-Di akhir panduan ini, aplikasi Anda bisa membuat order QRIS, menerima callback pembayaran, dan mencatat pembayarannya tepat satu kali, dan `latih check` lulus. Waktunya sekitar 20 menit. Langkah yang sama berlaku untuk virtual account, e-wallet, dan transfer; hanya path dan field-nya yang berbeda.
+Di akhir panduan ini, aplikasi Anda bisa membuat order QRIS, menerima callback pembayaran, dan mencatat pembayarannya tepat satu kali; `latih check` pun lulus. Waktunya sekitar 20 menit. Langkah yang sama berlaku untuk virtual account, e-wallet, dan transfer; hanya path dan field-nya yang berbeda.
 
 Anda perlu Node 24 dan `latih` yang [sudah dipasang](../../../README.id.md#memasang).
 
@@ -10,7 +10,7 @@ Anda perlu Node 24 dan `latih` yang [sudah dipasang](../../../README.id.md#memas
 
 ## 1. Pasang library
 
-`latih-snap` memverifikasi callback dan menandatangani request. Library ini belum ada di npm, jadi bangun dari hasil clone [repositorinya](https://github.com/straventa/latih) dan simpan file-nya di aplikasi:
+`latih-snap` memverifikasi callback dan menandatangani request. Library ini belum ada di npm, jadi ambil kodenya dengan `git clone --branch v0.1.0 https://github.com/straventa/latih`, bangun library-nya dari hasil clone itu, dan simpan file-nya di aplikasi:
 
 ```sh
 export LATIH=/path/to/your/clone
@@ -314,7 +314,7 @@ $ curl -s http://127.0.0.1:3000/latih/probe -H 'Content-Type: application/json' 
 
 - `LATIH_TEST_ROUTES` tidak diisi di produksi, dan `/latih/create` di sana menjawab 404.
 - Kunci, client ID, dan alamat berasal dari penyedia Anda.
-- Ada yang menjalankan `reconcile` untuk order yang belum dibayar, misalnya setiap beberapa menit.
+- Ada proses terjadwal yang menjalankan `reconcile` untuk order yang belum dibayar, misalnya setiap beberapa menit.
 - Sandbox milik penyedia Anda juga sudah diuji. Lulus di sini bukan sertifikasi.
 
 Berikutnya: [jalankan pemeriksaan ini di setiap push](github-actions.md).

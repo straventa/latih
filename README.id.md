@@ -26,7 +26,7 @@ Halaman ini adalah ringkasan. Penjelasan lengkapnya ada di [README berbahasa Ing
 
 ## Memasang
 
-Untuk Mac dengan Apple silicon, atau Linux di x86_64 atau ARM. Unduh dan buka arsipnya:
+Untuk Mac dengan Apple silicon, atau Linux di x86_64 atau ARM 64-bit dengan glibc 2.34 atau lebih baru, misalnya Ubuntu 22.04 atau Debian 12 (bukan Alpine). Unduh dan buka arsipnya:
 
 ```sh
 case "$(uname -sm)" in
@@ -65,7 +65,7 @@ Untuk halaman web `latih up`, jalankan `scripts/build-web.sh` sebelum `cargo ins
 
 ## Lima menit
 
-Bagian ini memakai aplikasi contoh di [`examples/node-receiver`](examples/node-receiver), yang perlu Node 20 atau lebih baru. Isi `LATIH` dengan folder hasil clone Anda, di setiap terminal yang dipakai:
+Bagian ini memakai aplikasi contoh di [`examples/node-receiver`](examples/node-receiver), yang perlu Node 20 atau lebih baru. Kalau Anda memasang dari file rilis, ambil dulu kodenya: `git clone --branch v0.1.0 https://github.com/straventa/latih`. Isi `LATIH` dengan folder hasil clone Anda, di setiap terminal yang dipakai:
 
 ```sh
 export LATIH=/path/to/your/clone
