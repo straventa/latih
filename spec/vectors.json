@@ -17,8 +17,8 @@
     {
       "name": "minify-unicode",
       "note": "assumption 3",
-      "body": "{ \"name\": \"Kopi Süsu 咖啡 ☕\", \"e\": \"\\u0041 \\u00e9\" }",
-      "minified": "{\"name\":\"Kopi Süsu 咖啡 ☕\",\"e\":\"\\u0041 \\u00e9\"}",
+      "body": "{ \"name\": \"Kopi S\u00fcsu \u5496\u5561 \u2615\", \"e\": \"\\u0041 \\u00e9\" }",
+      "minified": "{\"name\":\"Kopi S\u00fcsu \u5496\u5561 \u2615\",\"e\":\"\\u0041 \\u00e9\"}",
       "sha256": "445382d2e41f69462454849df7a64369876e4a1e26ca2643ab4317e6cb9562e2"
     },
     {
@@ -783,6 +783,54 @@
       "matched_body": null,
       "signed_with": null,
       "signed_string": null
+    },
+    {
+      "name": "callback-rsa-path-moved-into-timestamp",
+      "note": "assumption 4",
+      "mode": "rsa",
+      "has_next": false,
+      "method": "POST",
+      "path": "/v1.0/debit/notify",
+      "timestamp": "2026-01-15T10:00:00+07:00:4ed89b1c28b3b11a1c6aae683af42eb334997a6579e06edc51cd6f45958dd0ef:2026-01-15T10:00:00+07:00",
+      "authorization": null,
+      "body": "{\"originalReferenceNo\":\"REF-1\",\"latestTransactionStatus\":\"00\"}",
+      "signed_with": "rsa",
+      "signed_string": "POST:/v1.0/debit/notify:5d9e1fe836448214f9a734b68f0a6bcf0a345a47410420788c0d5f25d5f00787:2026-01-15T10:00:00+07:00:4ed89b1c28b3b11a1c6aae683af42eb334997a6579e06edc51cd6f45958dd0ef:2026-01-15T10:00:00+07:00",
+      "signature": "e31JEn0q69665xDC6SOR6/lrpyoYMA3/fFNFBR7uLrrL3Zb4Bg8GVJsnogRM1qcHlz10jm8t84GirHIemJ8/3NtHeZxcz7I1RClqnWon9uvatW4t+wzQH9fclzlpS8S0asQezv9/oZtZEF6SOC7h6cVQvmO1bTpovY3b9smBcvDmkCxNxDh9VzD881fs/WR8FQmIAVqT7RlXYCGdSo1tc9pjEv9jOcJNs9qgnwI53OpykzWQngmbdVe7EYDlNU6xKSQ9cIJe4dOfMb6/nqk5AppZNdUFkGX89hVGwyIIESPtoHEpl+B59qb2OHgb1S4AffXLYIc4+N2yhoxXG3d0RA==",
+      "expect": "MalformedTimestamp",
+      "matched_body": null
+    },
+    {
+      "name": "callback-rsa-timestamp-not-a-time",
+      "note": "assumption 4",
+      "mode": "rsa",
+      "has_next": false,
+      "method": "POST",
+      "path": "/v1.0/debit/notify",
+      "timestamp": "yesterday",
+      "authorization": null,
+      "body": "{\"originalReferenceNo\":\"REF-1\",\"latestTransactionStatus\":\"00\"}",
+      "signed_with": "rsa",
+      "signed_string": "POST:/v1.0/debit/notify:5d9e1fe836448214f9a734b68f0a6bcf0a345a47410420788c0d5f25d5f00787:yesterday",
+      "signature": "tWULlkophp1bSjIGKjLJR7SFw4cCZB7ORrbTshJGPO+g676kKrdtLUlz2THy3FiapTvj3rF0AuCf0feMHn+sbhS8MzTE0IM2Jr0PIcR4jcFb5rmVyJEkT6SweLswroZLayk7xPawoIXsxkP34CU4sNv3HyPDMcQ2hbEtXGp35LazmKx1CbkUZmUleAfdT/SZMzK8TZEMNmUpvC/QA+xRT/ckX1CkrhLs4SRU+S9G48hjU5Bil61hNnqSXMcpkGcVVO5p3K86tqMDCDeeCl9lylP0YBBOb3xsFLBRMFllEolFLGSXGUxSNLDkEis9pJ/n7ZWD3xG5xszwcUHesB97Pg==",
+      "expect": "MalformedTimestamp",
+      "matched_body": null
+    },
+    {
+      "name": "callback-hmac-timestamp-not-a-time",
+      "note": "assumption 4",
+      "mode": "hmac",
+      "has_next": false,
+      "method": "POST",
+      "path": "/v1.0/debit/notify",
+      "timestamp": "yesterday",
+      "authorization": "Bearer test-access-token",
+      "body": "{\"originalReferenceNo\":\"REF-1\",\"latestTransactionStatus\":\"00\"}",
+      "signed_with": "hmac",
+      "signed_string": "POST:/v1.0/debit/notify:test-access-token:5d9e1fe836448214f9a734b68f0a6bcf0a345a47410420788c0d5f25d5f00787:yesterday",
+      "signature": "bf1dntsgC5xT9VvevLCAxUDXrwYgYv5PRA1+I14T6LPTYs3QhUzuA26iafP93hmp4tlUjtx7FxpagZDJrFh9Hw==",
+      "expect": "MalformedTimestamp",
+      "matched_body": null
     }
   ],
   "explain": [
@@ -1228,6 +1276,18 @@
       "note": "assumption 36",
       "secret": "MIIC6jCCAdKgAwIBAgIUBYn0txWY9HRp1g4kvq5nzpP/Zh0wDQYJKoZIhvcNAQELBQAwFTETMBEGA1UEAwwKbGF0aWgtdGVzdDAeFw0yNjEyMjUxMjUzMzZaFw0zNjEyMjIxMjUzMzZaMBUxEzARBgNVBAMMCmxhdGloLXRlc3QwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQDQOOiPlO95I5o6nk0bBiZeHookF83+vLX4xfGu8nfx5GD8rWR0fAwRH3IpiUs0W2QpICqWIa48LQlt0UrKE9PTd59j5EV+vv5qksxYIqmiKy7ljKfTwesL8gMWfjyVjqnSeKtdXVPzGB4oDYJzNfDP/l+nhyaNRZJyHHDanzHG9Hw3YDp2gsb7y/rbBlfRdwnXzrliBi5ZkL8x6O22ej67D6MPjGTradOm1EcPmlyNB83zQUL+zSRUSM15Ethe2DPSPyJpCFZgQOrsqqOVT/KlB/iyvr3naVb72K/6PGjPMhoda/BJ5vAcHlkBrk7gbpxtmUJLLtBGJvliHJcfaxD/AgMBAAGjMjAwMB0GA1UdDgQWBBR0haH9Nk2wbTPlkHzYWZa8v09CNzAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBAQDPvPM2yKJ1v/me7TJBapD/GMQ9yKoeZKG5aSFFy+/SquYsRCumjEV+FwPejYOaQlmxeuW5M9iNtHOdv6pe4HzmfOvLwNLe9On5eYALM6AChZHjPFGjGZxV4iDuVZaPRuIVTyMIgI8FOSIAdiJIQdEJcxkCaOxx9j7bb6QhCx78gI5Lxq6yaQR/ETcLzKhvX3khF4PmNL2lsIgA8yETJw9Xf9H27ag3wb6IElXWlYfOtvNnVQWnomPcte7fTTspX1YV50DVXhhBzJoVB30koaqSWoE2M7TEYmRLy24AEcO87+o7LSLope0AtD2JQrkdL4aDK4A/4smJcZe9rWAL98FV",
       "expect": "SecretIsPem"
+    },
+    {
+      "name": "secret-public-key-without-padding",
+      "note": "assumption 36",
+      "secret": "MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAqJDrzevOpEGFJIrXj+kzxaGFGNLqlpJ5co6YBrC/vBKj1ASlUKvBEeKu8w1EXRwP+GEOZ/vZH9MVRplyOttSoWDpVycs+or+uex7s8cBd+E6bNGb2fsR+JpRMZ203sOBIBCSyxhYeYSFIFYe3JVJXEXU7wxvFrhR4NA+bL4XljmEoH/temfk8shYUSnjgM5+PyJvoec5WHaZ/cDGlMsJ4zCEZ1MiqWGQUQ5Hfe7DDJhRJP+4G/jWO8yyGZddngRA2P6gQd3gnJmZIW5GHwnRq1LaG/uVRbwZAjp3Ydih4necr/sadCmO3VxZo6iYIcNajVJMdtnkIKlhk50Yr2jUH/u2lgYSfIOdUYshdGlfEQJ2IHtY5UsAypZXqHGeOsgD1SvbFaXPS0VRTYH5U7AaZlRoWf2cexSxCgtTH9Ph/NbYNU/yNRBZCQs7CISogNDgqdv6Yh0xWKMosBPcnOJushFQhSGscD5cDn+naYDzBkN57etbkgJ98CZysh4jc1F1MGm36OuNlaOP3iI9yH9CCPER2UM2jK7d2gaH1R5NgNnf7xC/3f3H025P+VDMuhtYOk5hXYsjLEyd9rKKKgZ3yNzvcpzCZEQaSIh3UOacAvAXoxW7N0pCT13gWGYTCSJWVMILX19Gq90OGboeyuJ4AM0hTTiNg/ZmHgwX0MHc0xcCAwEAAQ",
+      "expect": "SecretIsPem"
+    },
+    {
+      "name": "secret-only-quotes",
+      "note": "assumption 36",
+      "secret": "\"\"",
+      "expect": "BlankSecret"
     }
   ]
 }
