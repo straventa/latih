@@ -4,6 +4,7 @@
 use crate::config::url_path;
 use crate::core::{push_bounded, Core};
 use crate::notice::{change_amount, change_status};
+use crate::provider::Profile;
 use crate::view::{CallbackEntry, CallbackOutcome};
 use crate::{time, CommandError, Headers, Millis, Product, Signing};
 use latih_core::{sign_hmac, sign_rsa, Request, Signed};
@@ -167,6 +168,10 @@ struct Job {
     fault: Option<Fault>,
     accept: Accept,
     retry: bool,
+    /// Whether the callback is shaped as the provider's profile says. The
+    /// demo app's never are.
+    #[serde(default)]
+    profiled: bool,
     attempt: u32,
     /// Simulated time.
     due: Millis,
@@ -277,6 +282,20 @@ impl Core {
                 "a forged token needs HMAC callback signing".into(),
             ));
         }
+        // The provider's shape is for the developer's app, and for the one
+        // payment callback of a product.
+        let profile = self
+            .profile(notice.product)
+            .filter(|_| notice.path == crate::notice::path(notice.product))
+            .filter(|_| !self.names_demo_order(&bytes(&notice.body)));
+        if profile.is_some_and(|p| !p.signs_body)
+            && self.config.callback_signing == Signing::Rsa
+            && matches!(fault, Some(Fault::TamperedBody | Fault::WrongPath))
+        {
+            return Err(CommandError::NotAllowed(
+                "this provider's signature covers neither the body nor the path".into(),
+            ));
+        }
         let mut signed_body = None;
         let mut older = None;
         match fault {
@@ -293,16 +312,32 @@ impl Core {
             }
             _ => {}
         }
+        let path = profile.map_or(notice.path, |p| p.path);
         let config = &self.config;
         let url = notice
             .url
             .take()
+            .or_else(|| config.callback_overrides.get(path).cloned())
             .or_else(|| config.callback_overrides.get(notice.path).cloned())
             .or_else(|| {
                 let base = config.callback_base_url.as_ref()?;
-                Some(format!("{}{}", base.trim_end_matches('/'), notice.path))
+                Some(format!("{}{path}", base.trim_end_matches('/')))
             });
         let now = self.now();
+        if let Some(profile) = profile {
+            for body in [Some(&mut notice.body), older.as_mut()]
+                .into_iter()
+                .flatten()
+            {
+                profile.shape(body, now);
+            }
+            if let Some(signed) = &mut signed_body {
+                // The bytes before the tampering, in the same shape.
+                let mut body = serde_json::from_slice(signed).unwrap_or_default();
+                profile.shape(&mut body, now);
+                *signed = bytes(&body);
+            }
+        }
         let job = Job {
             product: notice.product,
             reference: notice.reference,
@@ -314,6 +349,7 @@ impl Core {
             fault,
             accept: notice.accept,
             retry: notice.retry && fault.is_none_or(Fault::retries),
+            profiled: profile.is_some(),
             attempt: 1,
             due: now,
         };
@@ -392,7 +428,10 @@ impl Core {
     fn no_address(&mut self, job: &Job) {
         let id = DeliveryId(self.next_number());
         let addressed = Job {
-            url: format!("{NO_ADDRESS_BASE}{}", job.path),
+            url: format!(
+                "{NO_ADDRESS_BASE}{}",
+                self.profile_of(job).map_or(job.path.as_str(), |p| p.path)
+            ),
             ..job.clone()
         };
         let delivery = self.build(id, &addressed);
@@ -434,6 +473,10 @@ impl Core {
         self.log_entry(entry);
     }
 
+    fn profile_of(&self, job: &Job) -> Option<&'static Profile> {
+        self.profile(job.product).filter(|_| job.profiled)
+    }
+
     /// Signs a job as it is sent, so that every attempt has a new timestamp.
     fn build(&mut self, id: DeliveryId, job: &Job) -> Delivery {
         let timestamp = time::format(self.now());
@@ -469,9 +512,14 @@ impl Core {
                 let other = format!("not-{secret}");
                 sign_hmac(if bad { &other } else { secret }, &s).ok()
             }),
-            None => Signed::Asymmetric { request }
-                .string_to_sign(&timestamp)
-                .ok()
+            None => self
+                .profile_of(job)
+                .and_then(|p| p.string_to_sign(&config.client_id, &timestamp))
+                .or_else(|| {
+                    Signed::Asymmetric { request }
+                        .string_to_sign(&timestamp)
+                        .ok()
+                })
                 .and_then(|s| {
                     let key = if bad {
                         &config.other_private_key
@@ -495,6 +543,9 @@ impl Core {
         headers.push("CHANNEL-ID", CHANNEL_ID);
         if let Some(token) = token {
             headers.push("Authorization", format!("Bearer {token}"));
+        }
+        if let Some(profile) = self.profile_of(job) {
+            profile.headers(&mut headers.0, &self.config.client_id);
         }
         Delivery {
             id,
@@ -556,7 +607,11 @@ impl Core {
 
     /// Whether the job is a notice about one of the demo app's orders.
     fn is_demo(&self, job: &Job) -> bool {
-        let body = String::from_utf8_lossy(&job.body);
+        self.names_demo_order(&job.body)
+    }
+
+    fn names_demo_order(&self, body: &[u8]) -> bool {
+        let body = String::from_utf8_lossy(body);
         self.demo_references
             .iter()
             .any(|reference| body.contains(&format!("\"{reference}\"")))
@@ -689,7 +744,9 @@ impl Core {
             return None;
         }
         let index = usize::try_from(job.attempt).ok()?.checked_sub(1)?;
-        let wait = *self.config.limits.retry_seconds.get(index)?;
+        let schedule = self.profile_of(job).and_then(|p| p.retry_seconds);
+        let waits = schedule.unwrap_or(&self.config.limits.retry_seconds);
+        let wait = *waits.get(index)?;
         let due = self.now().saturating_add(wait.saturating_mul(1000));
         self.enqueue(Job {
             attempt: job.attempt + 1,

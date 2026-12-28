@@ -120,7 +120,7 @@ curl -s -o /dev/null --retry 30 --retry-delay 1 --retry-connrefused http://127.0
 for product in qris va ewallet transfer; do latih check --product $product; done
 latih check --format json >/dev/null
 kill $app; wait $app || true
-sed -i.bak 's/^signing = .*/signing = "hmac"/' latih.toml
+sed -i.bak 's/^#* *signing = .*/signing = "hmac"/' latih.toml
 LATIH_SIGNING=hmac node "$LATIH/examples/node-receiver/server.mjs" >app.log & app=$!
 curl -s -o /dev/null --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:3000
 latih check
@@ -238,6 +238,8 @@ To verify callbacks, sign requests and reuse tokens in your own app. None is pub
 - QR content starts with `LATIH-TEST-`. No wallet can pay it.
 
 ## More
+
+Callbacks shaped after a provider's public documents, unofficially: [docs/providers.md](docs/providers.md).
 
 [docs/plan.md](docs/plan.md), [docs/design.md](docs/design.md), [docs/contracts.md](docs/contracts.md), [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md).
 

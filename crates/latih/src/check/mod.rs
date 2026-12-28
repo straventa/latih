@@ -5,13 +5,13 @@ mod judge;
 mod report;
 
 use crate::client::Client;
-use crate::project::Project;
+use crate::project::{kind, Project};
 use crate::server::{self, lock, now, Shared};
 use crate::up;
 use callback::{Change, Sender};
 use clap::ValueEnum;
 use judge::{Expect, Order, Verdicts};
-use latih_sandbox::{Command, Product};
+use latih_sandbox::{provider, Command, Product, Signing};
 use report::{Row, Status};
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::PathBuf;
@@ -40,6 +40,10 @@ While it runs, `check` is also the provider on the port in latih.toml, so stop
 create route made through Latih.
 
 Credit the order before you answer a callback; the probe is asked right after.
+With --provider all, each provider that has the product is run and gets one
+line. Your app verifies one kind of signature: `signing` in latih.toml, or rsa.
+A provider that signs the other way is `not checked`, not failed.
+
 Exit 0: all passed or skipped on purpose. 1: a check failed. 2: Latih could not
 run, or something was not checked.
 TEST - NOT A PAYMENT";
@@ -73,6 +77,15 @@ impl ProductArg {
     }
 }
 
+pub fn product_name(product: Product) -> &'static str {
+    match product {
+        Product::Qris => "qris",
+        Product::Va => "va",
+        Product::Debit => "ewallet",
+        Product::Transfer => "transfer",
+    }
+}
+
 #[derive(Clone, Copy, ValueEnum)]
 pub enum Format {
     Text,
@@ -93,6 +106,10 @@ pub struct Args {
     /// A host your app may be on besides this computer; may be repeated
     #[arg(long, value_name = "HOST")]
     allow_target: Vec<String>,
+    /// Shape callbacks as this provider's public documents describe,
+    /// unofficially; `all` tries each one. See `latih providers`
+    #[arg(long, value_name = "NAME")]
+    provider: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -200,6 +217,9 @@ impl Run {
     fn skipped(&self, scenario: Scenario) -> Option<&'static str> {
         match scenario {
             ForgedToken if !self.sender.hmac() => Some("only for HMAC callbacks"),
+            TamperedBody | WrongPath if !self.sender.covers_body() => {
+                Some("this provider's signature covers neither the body nor the path")
+            }
             NotPaid | Reordered if self.product == ProductArg::Va => {
                 Some("a virtual account payment has no status")
             }
@@ -352,9 +372,56 @@ impl Run {
     }
 }
 
+/// Every scenario once, against the provider as it is set now.
+async fn rows(run: &mut Run) -> Vec<Row> {
+    let mut rows: Vec<Row> = Vec::new();
+    for scenario in SCENARIOS {
+        let broken = rows.first().is_some_and(|paid| paid.status == Status::Fail);
+        let row = if broken && run.skipped(scenario).is_none() {
+            Row::new(scenario, Status::NotChecked, "`paid` failed")
+        } else {
+            run.scenario(scenario).await
+        };
+        rows.push(row);
+    }
+    rows
+}
+
+/// The names of `--provider all` that have this product, and those that do not.
+fn covering(product: Product) -> (Vec<&'static str>, Vec<&'static str>) {
+    provider::names()
+        .into_iter()
+        .partition(|name| provider::find(name, product).is_some())
+}
+
 pub async fn run(args: Args) -> Result<u8, String> {
-    let project = Project::load(&args.config)?;
+    let mut project = Project::load(&args.config)?;
+    project.choose(args.provider, true)?;
+    let all = project.provider.as_deref() == Some("all");
+    let product = args.product.product();
+    let (covered, missing) = covering(product);
+    if let Some(name) = &project.provider {
+        if covered.is_empty() || (!all && !covered.contains(&name.as_str())) {
+            let others = if covered.is_empty() {
+                "no provider has it".to_string()
+            } else {
+                format!("these have it: {}", covered.join(", "))
+            };
+            return Err(format!(
+                "{name} has no {} callback in Latih, so nothing was checked; {others}. \
+                 Leave out the provider for Latih's default",
+                args.product.name()
+            ));
+        }
+    }
+    // What the app verifies, when every provider is tried.
+    let app_signing = project.settings.signing.unwrap_or(Signing::Rsa);
+    let chosen = project.provider.clone();
+    if all {
+        project.provider = None;
+    }
     let settings = &project.settings;
+    let port = settings.port;
     let need = |value: &Option<String>, name: &str| {
         value
             .clone()
@@ -367,7 +434,7 @@ pub async fn run(args: Args) -> Result<u8, String> {
     let reconcile = settings.reconcile_path.as_deref().map(route);
 
     let local = IpAddr::V4(Ipv4Addr::LOCALHOST);
-    let provider = up::provider(&project, local, settings.port, None, &args.allow_target).await?;
+    let provider = up::provider(&project, local, port, None, &args.allow_target).await?;
     let shared = provider.shared.clone();
     let serve = axum::serve(provider.listener, server::router(provider.shared));
     tokio::spawn(async move { serve.await });
@@ -382,16 +449,48 @@ pub async fn run(args: Args) -> Result<u8, String> {
         reconcile,
         provider: shared,
     };
-    let mut rows: Vec<Row> = Vec::new();
-    for scenario in SCENARIOS {
-        let broken = rows.first().is_some_and(|paid| paid.status == Status::Fail);
-        let row = if broken && run.skipped(scenario).is_none() {
-            Row::new(scenario, Status::NotChecked, "`paid` failed")
-        } else {
-            run.scenario(scenario).await
-        };
-        rows.push(row);
+    if !all {
+        let rows = rows(&mut run).await;
+        let named = chosen.map(|name| report::Named {
+            name,
+            note: project.signing_note(),
+        });
+        let name = args.product.name();
+        print!(
+            "{}",
+            report::write(args.format, name, named.as_ref(), &rows)
+        );
+        return Ok(report::exit_code(&rows));
     }
-    print!("{}", report::write(args.format, args.product.name(), &rows));
-    Ok(report::exit_code(&rows))
+
+    let mut results = Vec::new();
+    for name in covered {
+        project.provider = Some(name.into());
+        if let Some(theirs) = project.provider_signing().filter(|s| *s != app_signing) {
+            let why = format!(
+                "signs with {}, your app verifies {} (`signing` in latih.toml)",
+                kind(theirs),
+                kind(app_signing)
+            );
+            results.push(report::Summary::not_checked(name, why));
+            continue;
+        }
+        // The same server and orders; only the shape of the callbacks changes.
+        {
+            let mut sandbox = lock(&run.provider.sandbox);
+            let mut config = sandbox.config().clone();
+            config.provider = Some(name.into());
+            config.callback_signing = app_signing;
+            sandbox.set_config(config).map_err(|e| e.to_string())?;
+        }
+        project.settings.signing = Some(app_signing);
+        run.sender = Sender::new(&project, args.product, &app, run.client.clone())?;
+        results.push(report::Summary::of(name, &rows(&mut run).await));
+    }
+    let name = args.product.name();
+    print!(
+        "{}",
+        report::write_all(args.format, name, &results, &missing)
+    );
+    Ok(report::exit_code_all(&results))
 }

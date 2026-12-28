@@ -379,7 +379,10 @@ impl Account {
             Some(Ok(bill)) => {
                 self.bill = bill;
                 self.payment.status = PENDING.into();
-                self.payment.expires_at = Some(core.now().saturating_add(OPEN_MS));
+                self.payment.expires_at = Some(
+                    core.now()
+                        .saturating_add(core.open_ms(Product::Va, OPEN_MS)),
+                );
             }
             other => {
                 let reason = data.and_then(|d| d["inquiryReason"]["english"].as_str());
@@ -609,7 +612,7 @@ impl State {
         let expires_at = match call.time("expiredDate")? {
             Some(at) if at <= now => return Err(BAD_FORMAT),
             Some(at) => at,
-            None => now.saturating_add(OPEN_MS),
+            None => now.saturating_add(core.open_ms(Product::Va, OPEN_MS)),
         };
         payment::unused(&self.accounts, trx_id, call)?;
         if self.in_use(partner, &customer, now) {

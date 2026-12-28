@@ -37,7 +37,7 @@ for signing in rsa hmac; do
     port="$(free_port)"
     sed -e "s/^port = .*/port = $provider/" \
         -e "s/^app_url = .*/app_url = \"http:\/\/127.0.0.1:$port\"/" \
-        -e "s/^signing = .*/signing = \"$signing\"/" \
+        -e "s/^#* *signing = .*/signing = \"$signing\"/" \
         -e 's/^# reconcile_path/reconcile_path/' latih.toml >latih.new
     mv latih.new latih.toml
 

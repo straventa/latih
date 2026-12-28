@@ -3,7 +3,7 @@
 use crate::client::{Client, SendError};
 use crate::project::{self, Project};
 use crate::server::{self, lock, now, Shared};
-use latih_sandbox::{Delivery, DeliveryResult, DemoApp, Sandbox};
+use latih_sandbox::{provider, Delivery, DeliveryResult, DemoApp, Sandbox};
 use serde_json::json;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
@@ -54,6 +54,9 @@ pub struct Args {
     /// A host that callbacks may go to besides this computer; may be repeated
     #[arg(long, value_name = "HOST")]
     allow_target: Vec<String>,
+    /// Shape callbacks as this provider's public documents describe, unofficially
+    #[arg(long, value_name = "NAME")]
+    provider: Option<String>,
 }
 
 /// A provider that listens but sends nothing yet.
@@ -128,6 +131,9 @@ pub async fn provider(
     // Empty when there is no app: the demo app then answers.
     let callback_url = config.callback_base_url.clone().unwrap_or_default();
     if config.callback_base_url.is_none() {
+        // The demo app speaks Latih's default only. `set_target` brings the
+        // provider back once the developer names an address.
+        config.provider = None;
         config.callback_base_url = Some(DEMO_URL.into());
     }
     let demo = project.demo_config()?;
@@ -150,6 +156,7 @@ pub async fn provider(
         demo: demo.map(Mutex::new),
         keys,
         callback_url: Mutex::new(callback_url),
+        provider: project.provider.clone(),
         hosts: hosts(address, &url),
         token,
     });
@@ -158,6 +165,28 @@ pub async fn provider(
         listener,
         url,
     })
+}
+
+/// What a chosen provider changes, and what it does not.
+fn print_provider(name: &str, project: &Project) {
+    if project.settings.app_url.is_none() {
+        println!(
+            "No app_url: the demo app answers, with Latih's default paths and bodies, signed \
+             with {}. {name}'s apply once a callback address is set.",
+            project::kind(project.signing())
+        );
+    }
+    let covered: Vec<_> = provider::of(name)
+        .map(|p| crate::check::product_name(p.product))
+        .collect();
+    println!(
+        "Unofficial {name} callbacks for {}, from public documents; not checked or \
+         certified by {name}. Other products use Latih's default.",
+        covered.join(", ")
+    );
+    if let Some(note) = project.signing_note() {
+        println!("{note}");
+    }
 }
 
 async fn deliver(shared: Arc<Shared>, client: Client, delivery: Delivery) {
@@ -227,7 +256,8 @@ async fn stop_signal() {
 }
 
 pub async fn run(args: Args) -> Result<(), String> {
-    let project = Project::load(&args.config)?;
+    let mut project = Project::load(&args.config)?;
+    project.choose(args.provider, false)?;
     let port = args.port.unwrap_or(project.settings.port);
     let provider = provider(
         &project,
@@ -241,6 +271,9 @@ pub async fn run(args: Args) -> Result<(), String> {
     tokio::spawn(deliveries(provider.shared.clone(), client));
     println!("Latih listens on {}", provider.url);
     println!("TEST - NOT A PAYMENT. No money moves. Press Ctrl-C to stop.");
+    if let Some(name) = &project.provider {
+        print_provider(name, &project);
+    }
     let serve = axum::serve(provider.listener, server::router(provider.shared));
     tokio::select! {
         served = serve => served.map_err(|e| format!("the server stopped: {e}")),

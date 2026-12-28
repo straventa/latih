@@ -62,7 +62,7 @@ for signing in rsa hmac; do
     done
     sed -e "s|^app_url = .*|app_url = \"http://$address\"|" \
         -e "s|^# reconcile_path = |reconcile_path = |" \
-        -e "s|^signing = .*|signing = \"$signing\"|" \
+        -e "s|^#* *signing = .*|signing = \"$signing\"|" \
         -e "s|^port = .*|port = $port|" \
         "$dir/latih.toml" >"$dir/latih.new"
     mv "$dir/latih.new" "$dir/latih.toml"

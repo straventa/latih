@@ -102,6 +102,10 @@ pub struct Config {
     /// `/v1.0/qr/qr-mpm-notify`.
     pub callback_overrides: BTreeMap<String, String>,
     pub callback_signing: Signing,
+    /// A name of `provider::PROFILES`: callbacks of the products it has are
+    /// shaped its way. The signing stays `callback_signing`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
     /// Hosts that an address given by the app, such as `PAY_NOTIFY`, may name,
     /// without a port.
     pub allowed_callback_hosts: Vec<String>,
@@ -132,6 +136,7 @@ impl Config {
             callback_base_url: None,
             callback_overrides: BTreeMap::new(),
             callback_signing: Signing::Rsa,
+            provider: None,
             allowed_callback_hosts: ["127.0.0.1", "localhost", "[::1]"]
                 .map(String::from)
                 .to_vec(),
@@ -154,6 +159,14 @@ impl Config {
 
     pub(crate) fn check(&self) -> Result<(), ConfigError> {
         let id = &self.client_id;
+        let names = crate::provider::names();
+        if self
+            .provider
+            .as_deref()
+            .is_some_and(|p| !names.contains(&p))
+        {
+            return Err(ConfigError::Provider);
+        }
         if id.is_empty() || id.len() > 36 || !id.bytes().all(|b| b.is_ascii_graphic()) {
             return Err(ConfigError::ClientId);
         }
@@ -256,6 +269,7 @@ pub enum ConfigError {
     Url,
     TransferStatus,
     Limits,
+    Provider,
 }
 
 impl fmt::Display for ConfigError {
@@ -275,6 +289,7 @@ impl fmt::Display for ConfigError {
             ConfigError::TransferStatus => {
                 f.write_str("the transfer accept status must be 200 or 202")
             }
+            ConfigError::Provider => f.write_str("there is no such provider"),
             ConfigError::Limits => f.write_str("a limit is zero, or there are over 20 retries"),
         }
     }

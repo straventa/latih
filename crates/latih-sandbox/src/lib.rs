@@ -8,6 +8,7 @@ mod demo;
 mod http;
 pub mod notice;
 mod products;
+pub mod provider;
 mod snap;
 mod time;
 mod view;

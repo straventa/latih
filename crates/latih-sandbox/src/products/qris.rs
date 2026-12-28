@@ -120,7 +120,7 @@ impl State {
         let expires_at = match call.time("validityPeriod")? {
             Some(at) if at <= now => return Err(BAD_FORMAT),
             Some(at) => at,
-            None => now.saturating_add(OPEN_MS),
+            None => now.saturating_add(core.open_ms(Product::Qris, OPEN_MS)),
         };
         payment::unused(&self.payments, partner, call)?;
         if amount.0 > core.config.limits.max_amount {

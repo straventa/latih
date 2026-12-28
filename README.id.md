@@ -23,6 +23,7 @@ Halaman ini adalah ringkasan. Penjelasan lengkapnya ada di [README berbahasa Ing
 - [Menambahkan Latih ke aplikasi Laravel](docs/guides/id/laravel.md)
 - [Menjalankan `latih check` di GitHub Actions](docs/guides/id/github-actions.md)
 - [Memperbaiki pemeriksaan yang gagal](docs/guides/id/fix-failed-checks.md)
+- [Callback per penyedia, tidak resmi](docs/providers.id.md)
 
 ## Memasang
 

@@ -14,7 +14,7 @@ fn a_demo_order_is_paid_with_hmac_while_an_app_is_set() {
     let toml = std::fs::read_to_string(dir.join("latih.toml")).unwrap();
     let toml = toml
         .replace("127.0.0.1:3000", &format!("127.0.0.1:{app_port}"))
-        .replace("signing = \"rsa\"", "signing = \"hmac\"");
+        .replace("# signing = \"rsa\"", "signing = \"hmac\"");
     std::fs::write(dir.join("latih.toml"), toml).unwrap();
     let (_latih, port) = up(&dir);
 

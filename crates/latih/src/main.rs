@@ -5,6 +5,7 @@ mod client;
 mod explain;
 mod init;
 mod project;
+mod providers;
 mod server;
 mod up;
 
@@ -35,6 +36,8 @@ enum Command {
     /// Act as the payment provider on this computer
     #[command(after_long_help = up::HELP)]
     Up(up::Args),
+    /// List the unofficial provider profiles of `--provider`
+    Providers,
 }
 
 #[tokio::main]
@@ -44,6 +47,10 @@ async fn main() -> ExitCode {
         Command::Check(args) => check::run(args).await,
         Command::Explain(args) => explain::run(*args),
         Command::Up(args) => up::run(args).await.map(|()| 0),
+        Command::Providers => {
+            print!("{}", providers::list());
+            Ok(0)
+        }
     };
     match done {
         Ok(code) => ExitCode::from(code),

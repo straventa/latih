@@ -36,6 +36,8 @@ pub struct Shared {
     pub keys: Value,
     /// The app's callback address, empty when the demo app answers.
     pub callback_url: Mutex<String>,
+    /// The provider chosen at the start, in force while there is an address.
+    pub provider: Option<String>,
     /// The `Host` values answered.
     pub hosts: Vec<String>,
     /// Needed by the control routes when others can reach them.
@@ -269,6 +271,8 @@ fn set_target(shared: &Shared, url: Option<String>) -> Response {
         return error(StatusCode::BAD_REQUEST, &why);
     }
     let mut config = sandbox.config().clone();
+    // The demo app, which answers without an address, gets no provider's shape.
+    config.provider = url.as_ref().and(shared.provider.clone());
     config.callback_base_url = url.clone().or_else(|| Some(crate::up::DEMO_URL.into()));
     if let Err(why) = sandbox.set_config(config) {
         return error(StatusCode::BAD_REQUEST, &why.to_string());

@@ -6,6 +6,7 @@ use crate::client::{Answer, Client, SendError};
 use crate::project::{self, Project};
 use crate::server::now;
 use latih_core::{sign_hmac, sign_rsa, Request, Signed};
+use latih_sandbox::provider::{self, Profile};
 use latih_sandbox::{notice, timestamp, url_path, Money, Signing};
 use serde_json::{json, Value};
 use std::future::Future;
@@ -47,6 +48,7 @@ pub struct Sender {
     provider_key: String,
     other_key: String,
     signing: Signing,
+    profile: Option<&'static Profile>,
     url: String,
     token_url: String,
     token: Option<String>,
@@ -98,10 +100,18 @@ impl Sender {
         client: Client,
     ) -> Result<Sender, String> {
         let app = app.trim_end_matches('/');
+        let urls = &project.settings.callback_urls;
         let address = |path: &str| {
-            let other = project.settings.callback_urls.get(path);
+            let other = urls.get(path);
             other.cloned().unwrap_or_else(|| format!("{app}{path}"))
         };
+        let name = project.provider.as_deref();
+        let profile = name.and_then(|n| provider::find(n, product.product()));
+        // An address named for the SNAP path holds for the provider's too.
+        let usual = notice::path(product.product());
+        let path = profile.map_or(usual, |p| p.path);
+        let url = urls.get(path).or_else(|| urls.get(usual));
+        let url = url.cloned().unwrap_or_else(|| format!("{app}{path}"));
         Ok(Sender {
             client,
             product,
@@ -109,8 +119,9 @@ impl Sender {
             secret: project.secret(project::CLIENT_SECRET)?,
             provider_key: project.secret(project::PROVIDER_PRIVATE)?,
             other_key: project.secret(project::OTHER_PRIVATE)?,
-            signing: project.settings.signing,
-            url: address(notice::path(product.product())),
+            signing: project.signing(),
+            profile,
+            url,
             token_url: address(TOKEN_PATH),
             token: None,
             sent: 0,
@@ -119,6 +130,11 @@ impl Sender {
 
     pub fn hmac(&self) -> bool {
         self.signing == Signing::Hmac
+    }
+
+    /// Whether a change to the body or the path breaks the signature.
+    pub fn covers_body(&self) -> bool {
+        self.hmac() || self.profile.is_none_or(|p| p.signs_body)
     }
 
     /// The token the app gives the provider, asked for once (A20).
@@ -163,11 +179,18 @@ impl Sender {
         if change == Change::Amount {
             notice::change_amount(product, &mut content).map_err(failed)?;
         }
-        let signed_body = content.to_string().into_bytes();
+        let shaped_at = now();
+        let shaped = |mut body: Value| {
+            if let Some(profile) = self.profile {
+                profile.shape(&mut body, shaped_at);
+            }
+            body.to_string().into_bytes()
+        };
+        let signed_body = shaped(content.clone());
         if change == Change::Body {
             notice::change_amount(product, &mut content).map_err(failed)?;
         }
-        let sent_body = content.to_string().into_bytes();
+        let sent_body = shaped(content);
         let token = match (self.signing, change) {
             (Signing::Rsa, _) => None,
             (Signing::Hmac, Change::UnknownToken) => Some(format!("latih-never-issued-{}", now())),
@@ -199,7 +222,11 @@ impl Sender {
             }
             None => {
                 let signed = Signed::Asymmetric { request };
-                let string = signed.string_to_sign(&time).map_err(|_| "cannot sign")?;
+                let own = self.profile;
+                let string = match own.and_then(|p| p.string_to_sign(&self.client_id, &time)) {
+                    Some(string) => string,
+                    None => signed.string_to_sign(&time).map_err(|_| "cannot sign")?,
+                };
                 let key = match change {
                     Change::OtherKey => &self.other_key,
                     _ => &self.provider_key,
@@ -223,11 +250,15 @@ impl Sender {
         if let Some(token) = token {
             headers.push(("Authorization", format!("Bearer {token}")));
         }
+        let mut headers: Vec<_> = headers
+            .into_iter()
+            .map(|(name, value)| (name.to_string(), value))
+            .collect();
+        if let Some(profile) = self.profile {
+            profile.headers(&mut headers, &self.client_id);
+        }
         Ok(Message {
-            headers: headers
-                .into_iter()
-                .map(|(name, value)| (name.to_string(), value))
-                .collect(),
+            headers,
             body: sent_body,
         })
     }

@@ -1,7 +1,7 @@
 //! The folder `latih init` makes: `latih.toml`, and the keys and secret in
 //! `.latih/` beside it. No error here quotes what a file holds.
 
-use latih_sandbox::{Config, DemoConfig, Signing};
+use latih_sandbox::{provider, Config, DemoConfig, Signing};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::fs;
@@ -26,8 +26,10 @@ pub struct Settings {
     pub create_path: Option<String>,
     pub probe_path: Option<String>,
     pub reconcile_path: Option<String>,
-    #[serde(default = "rsa")]
-    pub signing: Signing,
+    /// Without it, the provider's signing, or RSA.
+    pub signing: Option<Signing>,
+    /// Shape callbacks as this provider's public documents describe.
+    pub provider: Option<String>,
     #[serde(default = "default_port")]
     pub port: u16,
     /// A file with the app's own public key, in place of the one Latih made.
@@ -37,16 +39,14 @@ pub struct Settings {
     pub callback_urls: BTreeMap<String, String>,
 }
 
-fn rsa() -> Signing {
-    Signing::Rsa
-}
-
 fn default_port() -> u16 {
     DEFAULT_PORT
 }
 
 pub struct Project {
     pub settings: Settings,
+    /// The provider in use: the flag, else the one in `latih.toml`.
+    pub provider: Option<String>,
     dir: PathBuf,
 }
 
@@ -62,10 +62,64 @@ impl Project {
                 path.display()
             )
         })?;
-        let settings = toml::from_str(&text)
+        let settings: Settings = toml::from_str(&text)
             .map_err(|e| format!("{} is not valid: {}", path.display(), e.message()))?;
         let dir = path.parent().unwrap_or(Path::new("")).to_path_buf();
-        Ok(Project { settings, dir })
+        Ok(Project {
+            provider: settings.provider.clone(),
+            settings,
+            dir,
+        })
+    }
+
+    /// Takes the flag over `latih.toml`, and refuses a name Latih does not
+    /// know. `all` is for `check` only.
+    pub fn choose(&mut self, flag: Option<String>, all: bool) -> Result<(), String> {
+        if flag.is_some() {
+            self.provider = flag;
+        }
+        let Some(name) = &self.provider else {
+            return Ok(());
+        };
+        let mut known = provider::names();
+        if all {
+            known.push("all");
+        }
+        if known.contains(&name.as_str()) {
+            return Ok(());
+        }
+        if name == "all" {
+            return Err("`all` is for `latih check` only: name one provider".into());
+        }
+        Err(format!(
+            "there is no provider `{name}`. Known: {}",
+            known.join(", ")
+        ))
+    }
+
+    /// How the provider in use signs, where its documents say.
+    pub fn provider_signing(&self) -> Option<Signing> {
+        provider::signing(self.provider.as_deref()?)
+    }
+
+    /// `signing` in `latih.toml` beats the provider's.
+    pub fn signing(&self) -> Signing {
+        let own = self.settings.signing.or(self.provider_signing());
+        own.unwrap_or(Signing::Rsa)
+    }
+
+    /// What to tell the developer when `latih.toml` signs another way.
+    pub fn signing_note(&self) -> Option<String> {
+        let name = self.provider.as_deref()?;
+        let (set, theirs) = (self.settings.signing?, self.provider_signing()?);
+        (set != theirs).then(|| {
+            format!(
+                "latih.toml sets signing = \"{}\", but {name} signs callbacks with {}. \
+                 Latih uses yours; remove the line to use the provider's.",
+                kind(set),
+                kind(theirs)
+            )
+        })
     }
 
     /// One file of `.latih/`, without the line end.
@@ -96,7 +150,8 @@ impl Project {
             // reference number a second time.
             random()?,
         );
-        config.callback_signing = self.settings.signing;
+        config.callback_signing = self.signing();
+        config.provider = self.provider.clone();
         config.callback_base_url = self.settings.app_url.clone();
         config.callback_overrides = self.settings.callback_urls.clone();
         config
@@ -116,8 +171,15 @@ impl Project {
             client_secret: self.secret(CLIENT_SECRET)?,
             private_key: self.secret(APP_PRIVATE)?,
             provider_public_key: self.secret(PROVIDER_PUBLIC)?,
-            callback_signing: self.settings.signing,
+            callback_signing: self.signing(),
         }))
+    }
+}
+
+pub fn kind(signing: Signing) -> &'static str {
+    match signing {
+        Signing::Rsa => "rsa",
+        Signing::Hmac => "hmac",
     }
 }
 

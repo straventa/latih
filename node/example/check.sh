@@ -29,7 +29,7 @@ for signing in rsa hmac; do
   latih_port="$(free_port)"
   sed -e "s|:3000\"|:$port\"|" \
     -e "s|^port = .*|port = $latih_port|" \
-    -e "s|^signing = .*|signing = \"$signing\"|" \
+    -e "s|^#* *signing = .*|signing = \"$signing\"|" \
     -e 's|^# reconcile_path|reconcile_path|' latih.toml >latih.new
   mv latih.new latih.toml
   PORT="$port" LATIH_URL="http://127.0.0.1:$latih_port" LATIH_SIGNING="$signing" \

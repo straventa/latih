@@ -20,8 +20,9 @@ create_path = "/latih/create"
 probe_path = "/latih/probe"
 # reconcile_path = "/latih/reconcile"
 
-# How callbacks are signed: "rsa" or "hmac".
-signing = "rsa"
+# How callbacks are signed: "rsa" or "hmac". Without this line it is the
+# provider's way, if one is chosen, else rsa.
+# signing = "rsa"
 
 # Where Latih listens, on 127.0.0.1.
 port = 8520

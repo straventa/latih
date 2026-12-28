@@ -58,7 +58,7 @@ latih_port="$(free_port 39200)"
 for signing in rsa hmac; do
     sed -e "s|^app_url = .*|app_url = \"http://127.0.0.1:$app_port\"|" \
         -e "s|^port = .*|port = $latih_port|" \
-        -e "s|^signing = .*|signing = \"$signing\"|" \
+        -e "s|^#* *signing = .*|signing = \"$signing\"|" \
         -e 's|^# reconcile_path|reconcile_path|' \
         "$work/latih.toml" >"$work/$signing.toml"
     mkdir "$work/data-$signing"

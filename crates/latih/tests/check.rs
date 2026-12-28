@@ -22,7 +22,7 @@ fn project(name: &str, signing: &str, broken: &str) -> (std::path::PathBuf, Runn
         .replace("127.0.0.1:3000", &format!("127.0.0.1:{app_port}"))
         .replace("# reconcile_path", "reconcile_path")
         .replace("port = 8520", &format!("port = {latih_port}"))
-        .replace("signing = \"rsa\"", &format!("signing = \"{signing}\""));
+        .replace("# signing = \"rsa\"", &format!("signing = \"{signing}\""));
     std::fs::write(dir.join("latih.toml"), toml).unwrap();
     (dir, app)
 }

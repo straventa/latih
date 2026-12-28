@@ -2,9 +2,10 @@
 //! the logs and the callback queue.
 
 use crate::delivery::Queue;
+use crate::provider::{self, Profile};
 use crate::time::{jakarta_day, MAX_TIME};
 use crate::view::{CallbackEntry, RequestEntry};
-use crate::{CommandError, Config, Millis, NextReply};
+use crate::{CommandError, Config, Millis, NextReply, Product};
 use latih_core::sign_hmac;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -109,6 +110,18 @@ impl Core {
     /// The simulated time for the caller's `real_now`.
     pub fn at(&self, real_now: Millis) -> Millis {
         real_now.saturating_add(self.offset).min(MAX_TIME)
+    }
+
+    /// The provider's profile of a product.
+    pub fn profile(&self, product: Product) -> Option<&'static Profile> {
+        provider::find(self.config.provider.as_deref()?, product)
+    }
+
+    /// How long a payment of `product` is open when the app gives no time.
+    pub fn open_ms(&self, product: Product, default: u64) -> u64 {
+        self.profile(product)
+            .and_then(|p| p.open_ms)
+            .unwrap_or(default)
     }
 
     /// The simulated time now.
