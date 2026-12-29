@@ -51,6 +51,7 @@ class HostileInputTest {
                 KeySlot.CURRENT,
                 rsa.verify("POST", PATH, other.headers(), other.body()).key());
         assertFalse(verified.toString().contains("tok"));
+        assertEquals("Verified[bodyBytes=7, key=CURRENT]", verified.toString());
     }
 
     @Test

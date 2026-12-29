@@ -1,6 +1,7 @@
 package io.github.straventa.latih;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -269,6 +270,70 @@ class TokenCacheTest {
             assertTrue(second.get(10, TimeUnit.SECONDS).startsWith("t"));
             assertEquals(2, calls.get());
         }
+    }
+
+    @Test
+    void aShortLifeIsRenewedHalfWay() throws Exception {
+        TokenCache cache =
+                new TokenCache(
+                        () -> new Token("t" + requests.incrementAndGet(), Duration.ofSeconds(20)),
+                        nanos::get,
+                        Runnable::run);
+        assertEquals("t1", cache.get());
+        advance(9);
+        assertEquals("t1", cache.get());
+        assertEquals(1, requests.get());
+        advance(1);
+        assertEquals("t1", cache.get());
+        assertEquals("t2", cache.get());
+        assertEquals(2, requests.get());
+    }
+
+    @Test
+    void aLifetimeTooLongToCountIsAFailedFetch() throws Exception {
+        // A clock below zero, as System.nanoTime may be.
+        AtomicLong clock = new AtomicLong(-1000);
+        TokenCache cache =
+                new TokenCache(
+                        () ->
+                                requests.incrementAndGet() == 1
+                                        ? new Token("endless", Duration.ofSeconds(Long.MAX_VALUE))
+                                        : new Token("t", Duration.ofSeconds(900)),
+                        clock::get);
+        assertThrows(ArithmeticException.class, cache::get);
+        // Nothing of the failed answer is kept.
+        assertEquals("t", cache.get());
+    }
+
+    @Test
+    void aFetchThatGivesNothingFailsAndAnEmptyCacheForgetsNothing() {
+        TokenCache cache = new TokenCache(() -> null);
+        cache.forget("x");
+        assertThrows(NullPointerException.class, cache::get);
+    }
+
+    @Test
+    void aRenewalRunsOnAThreadThatDoesNotKeepTheAppAlive() throws Exception {
+        AtomicBoolean daemon = new AtomicBoolean();
+        TokenCache cache =
+                new TokenCache(
+                        () -> {
+                            daemon.set(Thread.currentThread().isDaemon());
+                            return next();
+                        },
+                        nanos::get);
+        // The first request runs on the caller's own thread.
+        assertEquals("t1", cache.get());
+        assertFalse(daemon.get());
+        advance(850);
+        cache.get();
+        awaitToken(cache, "t2");
+        assertTrue(daemon.get());
+    }
+
+    @Test
+    void aPrintedTokenHidesItsValue() {
+        assertEquals("Token[lifetime=PT15M]", new Token("secret", Duration.ofMinutes(15)).toString());
     }
 
     @Test
