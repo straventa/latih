@@ -43,8 +43,9 @@ impl fmt::Display for KeyError {
 
 impl std::error::Error for KeyError {}
 
-/// SHA256withRSA, in base64. For test keys only: signing is not blinded
-/// against timing attacks. Refuses a key shorter than 2048 bits.
+/// SHA256withRSA, in base64. For test keys only, unless the `getrandom` feature
+/// is on: without it, signing is not blinded against timing attacks. Refuses a
+/// key shorter than 2048 bits.
 pub fn sign_rsa(private_key_pem: &str, string_to_sign: &str) -> Result<String, KeyError> {
     let key = PrivateKey::from_pkcs8_pem(private_key_pem).map_err(|_| KeyError::Private)?;
     if key.n().bit_width() < 2048 {

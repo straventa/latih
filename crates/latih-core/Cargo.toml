@@ -11,6 +11,10 @@ readme = "README.md"
 # The tests read `spec/` of the repository, so they are not published.
 include = ["/src", "/README.md", "/LICENSE"]
 
+[features]
+# Blinds RSA signing with the system's random numbers. Needed for real keys.
+getrandom = ["rsa/getrandom"]
+
 [dependencies]
 base64 = "0.22"
 hmac = "0.13"

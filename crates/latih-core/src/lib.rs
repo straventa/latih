@@ -4,8 +4,9 @@
 //! Source: SNAP security standard v1.0.2, sections 2.1.4 to 2.1.6. Choices the
 //! standard leaves open are numbered in `docs/assumptions.md`.
 //!
-//! [`sign_rsa`] is for test keys only: its signing is not blinded against
-//! timing attacks. Do not sign with a production private key.
+//! [`sign_rsa`] is for test keys only, unless the `getrandom` feature is on:
+//! without it, signing is not blinded against timing attacks. The `latih-snap`
+//! crate turns it on.
 
 mod explain;
 mod minify;
@@ -16,7 +17,7 @@ mod verify;
 pub use explain::{diagnose, explain, Diagnosis, Explanation, Key, Mistake};
 pub use minify::{minify, UnterminatedString};
 pub use sign::{sign_hmac, sign_rsa, verify_hmac, verify_rsa, KeyError};
-pub use time::unix_seconds;
+pub use time::{jakarta_timestamp, unix_seconds};
 pub use verify::{Callback, KeySlot, TokenRequest, TokenVerifier, Verified, Verifier, VerifyError};
 
 use sha2::{Digest, Sha256};

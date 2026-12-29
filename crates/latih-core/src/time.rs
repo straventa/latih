@@ -65,6 +65,26 @@ pub fn unix_seconds(timestamp: &str) -> Option<i64> {
     Some(days * 86_400 + time - offset)
 }
 
+/// The SNAP timestamp in Jakarta time, `2026-01-15T10:00:00+07:00`, of a
+/// number of seconds since 1970-01-01 UTC. Stops at the end of the year 9999.
+pub fn jakarta_timestamp(unix_seconds: u64) -> String {
+    const LAST: u64 = 253_402_275_599;
+    let seconds = unix_seconds.min(LAST) + 7 * 3600;
+    let (day, rest) = (seconds / 86_400, seconds % 86_400);
+    // Days to a date, with years counted from March so that the leap day is last.
+    let z = day + 719_468;
+    let era = z / 146_097;
+    let doe = z % 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let date = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + u64::from(month <= 2);
+    let (h, m, s) = (rest / 3600, rest % 3600 / 60, rest % 60);
+    format!("{year:04}-{month:02}-{date:02}T{h:02}:{m:02}:{s:02}+07:00")
+}
+
 #[cfg(test)]
 mod tests {
     use super::unix_seconds;
