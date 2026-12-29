@@ -23,9 +23,9 @@ const faults = {
 for (const [index, signing] of ["rsa", "hmac"].entries()) {
   test(`example receiver, ${signing}`, async (t) => {
     const dir = folder(t);
-    const port = 41240 + index;
+    const port = 31240 + index;
     const app = `http://127.0.0.1:${port}`;
-    const mock = await startMock({ dir, port: 41201 + index, app, signing });
+    const mock = await startMock({ dir, port: 31201 + index, app, signing });
     t.after(mock.close);
     await start(t, process.execPath, [join(root, "examples/node-receiver/server.mjs")], /listening on/, {
       env: { ...process.env, PORT: String(port), LATIH_DIR: dir, LATIH_URL: mock.url, LATIH_SIGNING: signing },

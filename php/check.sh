@@ -39,7 +39,7 @@ php "$php_image" vendor/bin/phpunit
 (cd "$root" && cargo build --locked -p latih)
 latih="${CARGO_TARGET_DIR:-$root/target}/debug/latih"
 
-# A port that nothing answers on.
+# A port that nothing answers on, below the ones a system gives to other programs.
 free_port() {
     port=$1
     while curl -s -o /dev/null -m 1 "http://127.0.0.1:$port" || [ $? -ne 7 ]; do
@@ -47,8 +47,8 @@ free_port() {
     done
     echo "$port"
 }
-app_port="$(free_port 39100)"
-latih_port="$(free_port 39200)"
+app_port="$(free_port 29100)"
+latih_port="$(free_port 29200)"
 
 (cd "$work" && "$latih" init >/dev/null)
 

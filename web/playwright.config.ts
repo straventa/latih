@@ -1,7 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Three servers, one for each build. Change the ports if others use them.
-const port = Number(process.env.PORT ?? 47821);
+// Three servers, one for each build. Change the ports if others use them. They are
+// below the ports a system gives to other programs (from 32768 on Linux).
+const port = Number(process.env.PORT ?? 30821);
 export const SITE = `http://127.0.0.1:${port}/latih/`;
 export const LOCAL = `http://127.0.0.1:${port + 1}/`;
 export const HOSTED = `http://127.0.0.1:${port + 2}/s/abc/`;

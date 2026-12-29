@@ -118,10 +118,10 @@ for (const [index, sdk] of sdks.entries()) {
     const dir = join(work, "bridge");
     for (const name of ["requests", "responses"]) mkdirSync(join(dir, name), { recursive: true });
     const signing = sdk.signing ?? "rsa";
-    const app = `http://127.0.0.1:${41270 + index}`;
-    const received = await capture(t, 41270 + index, () => [200, { responseCode: "2007300", accessToken: "interop-token" }]);
+    const app = `http://127.0.0.1:${31270 + index}`;
+    const received = await capture(t, 31270 + index, () => [200, { responseCode: "2007300", accessToken: "interop-token" }]);
     // `latih up --provider` shapes the callbacks; its API does not change.
-    const latih = await latihUp(t, { dir: work, port: 41225 + index, app, signing, provider: sdk.provider });
+    const latih = await latihUp(t, { dir: work, port: 31225 + index, app, signing, provider: sdk.provider });
     const keys = makeKeys(latihKeys(work));
     const read = (name) => readFileSync(join(latihKeys(work), name), "utf8");
     const callbacks = await callbacksFrom(latih, keys, received, sdk.products);

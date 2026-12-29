@@ -5,8 +5,9 @@
  */
 import type { Page } from "@playwright/test";
 import { spawn, execFileSync, type ChildProcess } from "node:child_process";
+import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer, type AddressInfo } from "node:net";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,13 +37,17 @@ test.afterEach(async ({ page }) => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-function freePort(): Promise<number> {
-  return new Promise((done) => {
-    const server = createServer().listen(0, "127.0.0.1", () => {
-      const { port } = server.address() as AddressInfo;
-      server.close(() => done(port));
-    });
-  });
+let next = 28_300 + 100 * Number(process.env.TEST_PARALLEL_INDEX ?? 0);
+
+/** A port nothing listens on, below the ones a system gives to other programs. */
+async function freePort(): Promise<number> {
+  for (;;) {
+    const port = next++;
+    const socket = connect(port, "127.0.0.1");
+    const taken = await once(socket, "connect").then(() => true, () => false);
+    socket.destroy();
+    if (!taken) return port;
+  }
 }
 
 /** Starts a server and waits until it answers. */

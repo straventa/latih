@@ -15,7 +15,7 @@ interop/mock.sh   # Node 24, Go, JDK, serta PHP atau docker
 interop/sdk.sh    # Node 24, npm, docker, openssl
 ```
 
-Keduanya membangun `latih` dengan Cargo, kecuali `LATIH` menunjuk perintah yang sudah dibangun. Port yang dipakai 41200 sampai 41299.
+Keduanya membangun `latih` dengan Cargo, kecuali `LATIH` menunjuk perintah yang sudah dibangun. Port yang dipakai 31200 sampai 31299.
 
 ## Penyedia tiruan kedua
 

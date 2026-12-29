@@ -37,7 +37,7 @@ if ($argv[1] === 'midtrans') {
     $result['token'] = \SnapBi\SnapBi::va()->getAccessToken()->responseCode;
     // So the token is fetched here, signed by the SDK, and handed to it.
     $time = date('c');
-    $curl = curl_init('http://127.0.0.1:41280/v1.0/access-token/b2b');
+    $curl = curl_init('http://127.0.0.1:31280/v1.0/access-token/b2b');
     curl_setopt_array($curl, [
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_POSTFIELDS => '{"grantType":"client_credentials"}',
@@ -80,7 +80,7 @@ if ($argv[1] === 'winpay') {
             'Content-Type: application/json', "X-TIMESTAMP: $time", "X-PARTNER-ID: {$keys['clientId']}",
             'X-SIGNATURE: ' . $signer->sign('POST', $path, $body, $time), 'X-EXTERNAL-ID: ' . $unique(), 'CHANNEL-ID: 95221',
         ];
-        $curl = curl_init("http://127.0.0.1:41280$path");
+        $curl = curl_init("http://127.0.0.1:31280$path");
         curl_setopt_array($curl, [
             CURLOPT_RETURNTRANSFER => true, CURLOPT_HTTPHEADER => $headers,
             CURLOPT_POSTFIELDS => json_encode($body, JSON_UNESCAPED_SLASHES),

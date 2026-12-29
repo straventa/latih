@@ -15,7 +15,7 @@ interop/mock.sh   # Node 24, Go, a JDK, and PHP or docker
 interop/sdk.sh    # Node 24, npm, docker, openssl
 ```
 
-Both build `latih` with Cargo, unless `LATIH` names a built command. They use ports 41200 to 41299.
+Both build `latih` with Cargo, unless `LATIH` names a built command. They use ports 31200 to 31299.
 
 ## A second mock provider
 

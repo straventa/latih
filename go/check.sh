@@ -34,7 +34,7 @@ go build -o "$work/example" ./example
 
 # A port nothing listens on, for `latih check`. The app picks its own.
 free_port() {
-    port=$((20000 + $$ % 20000))
+    port=$((20000 + $$ % 10000))
     while curl --silent --max-time 1 --output /dev/null "http://127.0.0.1:$port" || [ $? -ne 7 ]; do
         port=$((port + 1))
     done

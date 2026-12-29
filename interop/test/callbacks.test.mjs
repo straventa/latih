@@ -52,11 +52,11 @@ async function until(condition) {
 for (const [index, signing] of ["rsa", "hmac"].entries()) {
   test(`callbacks of latih up and the mock, ${signing}`, async (t) => {
     const dir = folder(t);
-    const [atLatih, atMock] = [41262 + index * 2, 41263 + index * 2];
+    const [atLatih, atMock] = [31262 + index * 2, 31263 + index * 2];
     const fromLatih = await capture(t, atLatih, reply);
     const fromMock = await capture(t, atMock, reply);
-    const latih = await latihUp(t, { dir, port: 41222 + index, app: `http://127.0.0.1:${atLatih}`, signing });
-    const mock = await startMock({ dir: latihKeys(dir), port: 41212 + index, app: `http://127.0.0.1:${atMock}`, signing });
+    const latih = await latihUp(t, { dir, port: 31222 + index, app: `http://127.0.0.1:${atLatih}`, signing });
+    const mock = await startMock({ dir: latihKeys(dir), port: 31212 + index, app: `http://127.0.0.1:${atMock}`, signing });
     t.after(mock.close);
     const keys = mock.keys;
     const file = (name) => readFileSync(join(latihKeys(dir), name), "utf8").trim();

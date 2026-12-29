@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const input = JSON.parse(readFileSync("/bridge/input.json", "utf8"));
 const { keys, callbacks } = input;
-const relay = "http://127.0.0.1:41280";
+const relay = "http://127.0.0.1:31280";
 const amount = { value: "10000.00", currency: "IDR" };
 let serial = 0;
 const unique = () => `${Date.now()}${(serial += 1)}`;

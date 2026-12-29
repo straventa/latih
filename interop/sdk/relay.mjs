@@ -22,7 +22,7 @@ async function relay(request, response) {
   response.writeHead(status, { "Content-Type": "application/json" }).end(text);
 }
 
-createServer(relay).listen(41280, "127.0.0.1");
+createServer(relay).listen(31280, "127.0.0.1");
 // The PHP SDK of Midtrans has a fixed https host. It is mapped to 127.0.0.1
 // here, with a certificate made for this run that PHP is told to trust.
 const tls = { key: readFileSync("/bridge/tls.key"), cert: readFileSync("/bridge/tls.crt") };

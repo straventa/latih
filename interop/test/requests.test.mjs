@@ -84,8 +84,8 @@ const differences = {
 
 test("latih up and the mock answer the same requests alike", async (t) => {
   const dir = folder(t);
-  const latih = await latihUp(t, { dir, port: 41220 });
-  const mock = await startMock({ dir: latihKeys(dir), port: 41210 });
+  const latih = await latihUp(t, { dir, port: 31220 });
+  const mock = await startMock({ dir: latihKeys(dir), port: 31210 });
   t.after(mock.close);
   const keys = mock.keys;
   const sides = { latih, mock: mock.url };

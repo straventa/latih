@@ -22,9 +22,9 @@ const faults = { good: "ok", amount: "ok", forged: "refused", body: "refused", p
 async function makeCases(t, dir) {
   const cases = [];
   for (const [index, signing] of ["rsa", "hmac"].entries()) {
-    const port = 41250 + index;
+    const port = 31250 + index;
     await capture(t, port, () => [200, { responseCode: "2007300", accessToken: "interop-token" }]);
-    const mock = await startMock({ dir, port: 41205 + index, app: `http://127.0.0.1:${port}`, signing });
+    const mock = await startMock({ dir, port: 31205 + index, app: `http://127.0.0.1:${port}`, signing });
     t.after(mock.close);
     const token = await getToken(mock.url, mock.keys);
     for (const product of ["qris", "va", "ewallet", "transfer"]) {

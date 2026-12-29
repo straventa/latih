@@ -25,16 +25,21 @@ stop() {
 trap 'stop; rm -rf "$work"' EXIT
 trap 'exit 1' INT TERM
 
+# A port nothing listens on, below the ones a system gives to other programs.
 free_port() {
-    python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'
+    port=$1
+    while curl --silent --max-time 1 --output /dev/null "http://127.0.0.1:$port" || [ $? -ne 7 ]; do
+        port=$((port + 1))
+    done
+    echo "$port"
 }
 
 for signing in rsa hmac; do
     mkdir "$work/$signing"
     cd "$work/$signing"
     "$latih" init >/dev/null
-    provider="$(free_port)"
-    port="$(free_port)"
+    provider="$(free_port 28100)"
+    port="$(free_port 28200)"
     sed -e "s/^port = .*/port = $provider/" \
         -e "s/^app_url = .*/app_url = \"http:\/\/127.0.0.1:$port\"/" \
         -e "s/^#* *signing = .*/signing = \"$signing\"/" \

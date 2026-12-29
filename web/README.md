@@ -13,7 +13,7 @@ npm ci
 npm run wasm    # builds the wasm module; needed first and after a change to the crates
 npm run build
 npm test        # unit tests, with a stub server around the wasm module
-npm run e2e     # browser tests on the built folders; set PORT if 47821 to 47823 are used
+npm run e2e     # browser tests on the built folders; set PORT if 30821 to 30826 are used
 SHOTS=/tmp/shots npm run e2e   # also pictures of every screen
 ```
 

@@ -3,7 +3,7 @@
 // vectors with Latih, so that the two can be compared. Do not change it just to
 // make it agree with Latih. TEST ONLY.
 //
-//   node provider.mjs --dir keys --port 41201 --app http://127.0.0.1:41202 [--signing hmac]
+//   node provider.mjs --dir keys --port 31201 --app http://127.0.0.1:31202 [--signing hmac]
 //
 // ASPI pages, cited below by their short names:
 //   [security] https://apidevportal.aspi-indonesia.or.id/api-services/keamanan
@@ -413,7 +413,7 @@ export function startMock({ dir, port = 0, app = null, signing = "rsa" }) {
 if (import.meta.main) {
   const { values } = parseArgs({
     options: {
-      dir: { type: "string", default: "keys" }, port: { type: "string", default: "41201" },
+      dir: { type: "string", default: "keys" }, port: { type: "string", default: "31201" },
       app: { type: "string" }, signing: { type: "string", default: "rsa" },
     },
   });
