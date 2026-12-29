@@ -474,3 +474,141 @@ fn large_requests_are_not_kept() {
     let size = serde_json::to_string(&app.sandbox).unwrap().len();
     assert!(size < 1_000_000, "{size}");
 }
+
+#[test]
+fn money_at_its_limits() {
+    let mut config = config();
+    config.limits.max_amount = 2_000_000;
+    let mut app = App::with(config);
+    assert_eq!(app.post(GENERATE, order("most", "20000.00")).0, "2004700");
+    assert_eq!(app.post(GENERATE, order("over", "20000.01")).0, "4034702");
+    // 16 digits before the point is the longest amount, 17 is not an amount.
+    let longest = order("longest", "9999999999999999.99");
+    assert_eq!(app.post(GENERATE, longest).0, "4034702");
+    for value in [
+        "10000000000000000.00",
+        "-1.00",
+        "+1.00",
+        "1.+1",
+        "1,00",
+        "1.000",
+        ".00",
+    ] {
+        let code = app.post(GENERATE, order("bad", value)).0;
+        assert_eq!(code, "4004701", "{value}");
+    }
+}
+
+#[test]
+fn only_rupiah_is_money() {
+    let mut app = App::new();
+    let reference = create(&mut app, "order-1");
+    pay(&mut app, &reference);
+    for currency in ["USD", "idr", ""] {
+        let amount = json!({ "value": "1.00", "currency": currency });
+        let body = json!({ "partnerReferenceNo": "other", "amount": amount });
+        assert_eq!(app.post(GENERATE, body).0, "4004701", "{currency}");
+        let body = json!({
+            "originalPartnerReferenceNo": "order-1", "partnerRefundNo": "r",
+            "refundAmount": amount,
+        });
+        assert_eq!(app.post(REFUND, body).0, "4007801", "{currency}");
+    }
+    let body = json!({ "partnerReferenceNo": "other", "amount": { "value": "1.00" } });
+    assert_eq!(app.post(GENERATE, body).0, "4004702");
+    assert_eq!(app.view().payments.len(), 1);
+    assert_eq!(app.view().payments[0].refunded, Money(0));
+}
+
+#[test]
+fn a_qr_is_paid_once() {
+    let mut app = App::new();
+    let reference = create(&mut app, "order-1");
+    pay(&mut app, &reference);
+    for action in ["pay", "fail", "expire"] {
+        let again = json!({ "type": "qris", "action": action, "reference_no": reference });
+        let refused = app.json_command(again);
+        assert!(
+            matches!(refused, Err(CommandError::NotAllowed(_))),
+            "{action}"
+        );
+    }
+    assert_eq!(app.due().len(), 1);
+    assert_eq!(query(&mut app, &reference)["latestTransactionStatus"], "00");
+}
+
+#[test]
+fn a_body_that_is_not_utf8_is_refused() {
+    let mut app = App::new();
+    let body = b"{\"partnerReferenceNo\":\"\xff\",\
+        \"amount\":{\"value\":\"1.00\",\"currency\":\"IDR\"}}";
+    let request = app.signed("POST", GENERATE, body);
+    let (status, reply) = app.send(&request);
+    assert_eq!((status, &reply["responseCode"]), (400, &json!("4004700")));
+    assert!(app.view().payments.is_empty());
+}
+
+/// The signature covers the bytes, so both sides sign the same text. Of two
+/// members with one name, the last one counts.
+#[test]
+fn the_last_of_two_json_members_counts() {
+    let mut app = App::new();
+    let body = br#"{"partnerReferenceNo":"a","amount":{"value":"1.00","currency":"IDR"},"amount":{"value":"2.00","currency":"IDR"}}"#;
+    let request = app.signed("POST", GENERATE, body);
+    assert_eq!(app.send(&request).0, 200);
+    assert_eq!(app.view().payments[0].amount, Some(Money(200)));
+}
+
+#[test]
+fn a_header_sent_twice_is_refused() {
+    let mut app = App::new();
+    for name in [
+        "X-SIGNATURE",
+        "X-TIMESTAMP",
+        "Authorization",
+        "X-EXTERNAL-ID",
+        "X-PARTNER-ID",
+    ] {
+        let mut request = app.signed("POST", GENERATE, order(name, "1.00").to_string().as_bytes());
+        let value = request.headers.get(name).unwrap().to_string();
+        // The second copy is the same, and the name in another case.
+        request.headers.push(&name.to_lowercase(), value);
+        let (_, reply) = app.send(&request);
+        assert_eq!(reply["responseCode"], "4004701", "{name}");
+        let why = format!("{name} is sent twice");
+        assert_eq!(reply["additionalInfo"]["mistake"], why);
+    }
+    assert!(app.view().payments.is_empty());
+}
+
+#[test]
+fn every_token_request_gives_its_own_token() {
+    let mut config = config();
+    config.limits.max_tokens = 2;
+    let mut app = App::with(config);
+    let first = app.token.clone();
+    let second = app.fetch_token();
+    assert_ne!(first, second);
+    assert_eq!(app.post(GENERATE, order("a", "1.00")).0, "2004700");
+    // A third one pushes the oldest out.
+    app.token = app.fetch_token();
+    assert_eq!(app.post(GENERATE, order("b", "1.00")).0, "2004700");
+    app.token = second;
+    assert_eq!(app.post(GENERATE, order("c", "1.00")).0, "2004700");
+    app.token = first;
+    assert_eq!(app.post(GENERATE, order("d", "1.00")).0, "4014701");
+}
+
+#[test]
+fn a_qr_offers_what_its_status_allows() {
+    let mut app = App::new();
+    let reference = create(&mut app, "order-1");
+    let actions = |app: &App| -> Vec<Value> {
+        let actions = app.view().payments[0].actions.clone();
+        let named = actions.iter().map(|a| serde_json::to_value(a).unwrap());
+        named.map(|a| a["action"].clone()).collect()
+    };
+    assert_eq!(actions(&app), ["pay", "fail", "expire", "notify"]);
+    pay(&mut app, &reference);
+    assert_eq!(actions(&app), ["refund", "notify"]);
+}

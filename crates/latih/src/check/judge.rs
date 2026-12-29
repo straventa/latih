@@ -262,4 +262,51 @@ mod tests {
             assert_eq!(seen.case(), case, "{status} {code}");
         }
     }
+
+    fn verdict(product: ProductArg, answers: &[(Expect, u16, Value)], credits: u64) -> Row {
+        let mut seen = Verdicts::new(product);
+        for (expect, status, body) in answers {
+            let (status, body) = (*status, body.to_string().into_bytes());
+            seen.add(*expect, Ok(Answer { status, body }));
+        }
+        seen.finish(Scenario::Paid, 1, Ok(credits))
+    }
+
+    #[test]
+    fn a_verdict_follows_the_answers_and_the_credits() {
+        use Status::{Fail, Pass, Warn};
+        let success = Expect::Success { repeat: false };
+        let repeat = Expect::Success { repeat: true };
+        let refused = Expect::Rejected { case: 0 };
+        let code = |c: &str| json!({ "responseCode": c });
+        let inconsistent = |expect| (expect, 404, code("4042518"));
+        for (product, answer, expected) in [
+            (ProductArg::Qris, (success, 200, code("2005200")), Pass),
+            (ProductArg::Qris, (success, 200, code("2005600")), Fail),
+            (ProductArg::Qris, (success, 201, code("2005200")), Fail),
+            // Inconsistent request is a success for a repeated VA payment only.
+            (ProductArg::Va, inconsistent(repeat), Pass),
+            (ProductArg::Va, inconsistent(success), Fail),
+            (ProductArg::Qris, inconsistent(repeat), Fail),
+            (ProductArg::Va, (repeat, 200, code("4042518")), Fail),
+            (ProductArg::Va, (repeat, 404, code("4042500")), Fail),
+            (ProductArg::Transfer, (success, 200, json!({})), Pass),
+            (ProductArg::Qris, (refused, 401, code("4015200")), Pass),
+            (ProductArg::Qris, (refused, 400, code("4005200")), Warn),
+            (ProductArg::Qris, (refused, 404, code("4045200")), Fail),
+            (ProductArg::Qris, (Expect::Accepted, 204, json!({})), Pass),
+            (ProductArg::Qris, (Expect::Answered, 500, json!({})), Fail),
+        ] {
+            let row = verdict(product, std::slice::from_ref(&answer), 1);
+            assert_eq!(row.status, expected, "{} {}", answer.1, answer.2);
+        }
+        let same = (success, 200, code("2005200"));
+        let twice = [same.clone(), same.clone()];
+        let row = verdict(ProductArg::Qris, &twice, 1);
+        let shown = format!("{:?}", row.status);
+        assert_eq!(shown, "Pass");
+        for credits in [0, 2] {
+            assert_eq!(verdict(ProductArg::Qris, &twice, credits).status, Fail);
+        }
+    }
 }

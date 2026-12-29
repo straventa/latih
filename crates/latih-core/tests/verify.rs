@@ -193,3 +193,62 @@ proptest! {
         }
     }
 }
+
+/// These messages reach the developer, in replies and in `latih explain`.
+#[test]
+fn every_error_and_finding_has_its_own_message() {
+    use std::collections::BTreeSet;
+    let mistakes = [
+        Mistake::NewlineSeparator,
+        Mistake::ColonSeparator,
+        Mistake::NoSeparator,
+        Mistake::BodyNotMinified,
+        Mistake::UppercaseHash,
+        Mistake::LowercaseMethod,
+        Mistake::QueryMissing,
+        Mistake::BearerInToken,
+        Mistake::TokenMissing,
+        Mistake::EscapedSlashes,
+        Mistake::PathPrefix,
+        Mistake::FullUrl,
+    ];
+    let mut messages: Vec<String> = mistakes
+        .map(|m| Explanation::Mistake(m).to_string())
+        .to_vec();
+    messages.extend(
+        [
+            Explanation::Valid,
+            Explanation::MalformedBody,
+            Explanation::SignatureNotBase64,
+            Explanation::SignatureIsHex,
+            Explanation::Unknown,
+        ]
+        .map(|e| e.to_string()),
+    );
+    messages.extend(
+        [
+            VerifyError::MissingSignature,
+            VerifyError::MissingTimestamp,
+            VerifyError::MissingToken,
+            VerifyError::WrongClientId,
+            VerifyError::MalformedTimestamp,
+            VerifyError::StaleTimestamp,
+            VerifyError::BadSignature,
+        ]
+        .map(|e| e.to_string()),
+    );
+    messages.extend(
+        [
+            KeyError::Private,
+            KeyError::Public,
+            KeyError::TooShort,
+            KeyError::BlankSecret,
+            KeyError::SecretIsPem,
+        ]
+        .map(|e| e.to_string()),
+    );
+    let distinct: BTreeSet<_> = messages.iter().filter(|m| !m.is_empty()).collect();
+    assert_eq!(distinct.len(), messages.len(), "{messages:?}");
+    assert!(!VerifyError::MalformedBody.to_string().is_empty());
+    assert!(!UnterminatedString.to_string().is_empty());
+}

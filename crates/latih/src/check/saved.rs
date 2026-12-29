@@ -94,4 +94,12 @@ mod tests {
         }
         fs::remove_dir_all(&dir).unwrap();
     }
+
+    #[test]
+    fn a_path_is_one_word_for_a_shell() {
+        assert_eq!(word(Path::new("a/b-1_2.txt")), "a/b-1_2.txt");
+        assert_eq!(word(Path::new("a b;rm")), "'a b;rm'");
+        assert_eq!(word(Path::new("$(x)")), "'$(x)'");
+        assert_eq!(word(Path::new("it's")), r"'it'\''s'");
+    }
 }

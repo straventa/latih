@@ -132,3 +132,26 @@ impl Products {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::status_text;
+
+    #[test]
+    fn every_status_has_its_name() {
+        for (status, name) in [
+            ("00", "success"),
+            ("01", "initiated"),
+            ("02", "paying"),
+            ("03", "pending"),
+            ("04", "refunded"),
+            ("05", "canceled"),
+            ("06", "failed"),
+            ("07", "not found"),
+            ("08", "expired"),
+            ("09", "rejected"),
+        ] {
+            assert_eq!(status_text(status), name, "{status}");
+        }
+    }
+}

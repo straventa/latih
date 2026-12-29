@@ -545,3 +545,14 @@ fn the_demo_app_is_credited_once_in_both_modes() {
         }
     }
 }
+
+#[test]
+fn the_largest_amount_is_sent() {
+    let mut config = config();
+    config.limits.max_amount = 1_000_000;
+    let mut app = App::with(config);
+    create(&mut app, "most", OPEN);
+    let mut body = order("over", OPEN);
+    body["amount"] = money("10000.01");
+    assert_eq!(app.post(INTRABANK, body).0, "4031702");
+}

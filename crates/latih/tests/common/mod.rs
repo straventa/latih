@@ -29,7 +29,7 @@ pub fn free_port() -> u16 {
 }
 
 /// A process that is stopped when the test ends.
-pub struct Running(Child);
+pub struct Running(pub Child);
 
 impl Drop for Running {
     fn drop(&mut self) {
@@ -129,6 +129,19 @@ pub fn up(dir: &Path) -> (Running, u16) {
     );
     let port = line.rsplit(':').next().and_then(|p| p.parse().ok());
     (running, port.expect("`up` prints its address"))
+}
+
+/// Starts `latih up` with a public address, which it prints in place of its
+/// own, so the port is chosen here.
+pub fn up_public(dir: &Path, url: &str, token: &str) -> (Running, u16) {
+    let port = free_port();
+    let (running, _) = start(
+        Command::new(env!("CARGO_BIN_EXE_latih"))
+            .args(["up", "--port", &port.to_string(), "--public-url", url])
+            .env("LATIH_TOKEN", token)
+            .current_dir(dir),
+    );
+    (running, port)
 }
 
 /// Starts the example app and returns the port it listens on.

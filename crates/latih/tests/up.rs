@@ -4,6 +4,8 @@ mod common;
 
 use common::*;
 use serde_json::{json, Value};
+use std::io::{BufRead, BufReader};
+use std::process::{Command, Stdio};
 use std::time::Instant;
 
 #[test]
@@ -56,4 +58,45 @@ fn a_restart_gives_no_reference_a_second_time() {
     let (first, second) = (numbers(), numbers());
     assert_ne!(first.0, second.0);
     assert_ne!(first.1, second.1);
+}
+
+#[test]
+fn a_chosen_provider_is_said_to_be_unofficial() {
+    let dir = folder("said");
+    init(&dir, &[]);
+    let child = Command::new(env!("CARGO_BIN_EXE_latih"))
+        .args(["up", "--port", "0", "--provider", "doku"])
+        .current_dir(&dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut latih = Running(child);
+    let stdout = latih.0.stdout.take().unwrap();
+    let (send, lines) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            let _ = send.send(line);
+        }
+    });
+    loop {
+        let line = lines
+            .recv_timeout(LIMIT)
+            .expect("the provider is not named");
+        if line.starts_with("Unofficial doku callbacks for va, ewallet,") {
+            break;
+        }
+    }
+}
+
+/// The demo app signs with the key Latih made, so it cannot stand for an app
+/// with a key of its own.
+#[test]
+fn there_is_no_demo_app_with_the_apps_own_key() {
+    let dir = folder("own-key");
+    let line = "app_public_key = \".latih/app_public.pem\"";
+    init(&dir, &[("app_public_key", line)]);
+    let (_latih, port) = up(&dir);
+    let create = json!({ "type": "create_qris", "amount": "10000.00" });
+    assert_eq!(post(port, "/_latih/demo", &create).0, 409);
 }

@@ -239,8 +239,10 @@ fn a_transfer_notice_names_both_accounts_as_up_does() {
     let app_url = format!("app_url = \"http://127.0.0.1:{app}\"");
     let port = format!("port = {}", free_port());
     init(&dir, &[("app_url", &app_url), ("port", &port)]);
-    latih(&dir, &["check", "--product", "transfer"], &[]);
-    let notice = bodies.recv_timeout(LIMIT).expect("no callback");
+    let done = latih(&dir, &["check", "--product", "transfer"], &[]);
+    let notice = bodies
+        .recv_timeout(LIMIT)
+        .unwrap_or_else(|_| panic!("no callback: {}{}", done.out, done.err));
     assert!(notice["beneficiaryAccountNo"].is_string(), "{notice}");
     assert!(notice["sourceAccountNo"].is_string(), "{notice}");
 }

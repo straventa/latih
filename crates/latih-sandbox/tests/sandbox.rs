@@ -124,9 +124,11 @@ fn faults_on_a_real_payment() {
 
     let mut app = paid(Fault::Reordered);
     let first = app.due();
+    let first_id = external(&first[0]);
     assert_eq!(json_of(&first[0])["latestTransactionStatus"], "00");
     app.now += 1_000;
     let second = app.due();
+    assert_ne!(external(&second[0]), first_id);
     verify(&good, &second[0]).unwrap();
     assert_eq!(json_of(&second[0])["latestTransactionStatus"], "03");
 
@@ -889,4 +891,473 @@ fn a_full_hosted_state_fits_in_two_megabytes() {
     let size = serde_json::to_string(&app.sandbox).unwrap().len() + missing * 160;
     println!("hosted state: {size}");
     assert!(size < 2_000_000, "{size}");
+}
+
+#[test]
+fn settings_at_their_limits() {
+    let good: [fn(&mut Config); 4] = [
+        |c| c.client_id = "c".repeat(36),
+        |c| c.limits.retry_seconds = vec![1; 20],
+        |c| c.limits.retry_seconds = Vec::new(),
+        |c| c.public_url = format!("http://h/{}", "a".repeat(2048 - 9)),
+    ];
+    for change in good {
+        let mut config = config();
+        change(&mut config);
+        Sandbox::new(config).unwrap();
+    }
+    let bad: [fn(&mut Config); 11] = [
+        |c| c.client_id = "c".repeat(37),
+        |c| c.client_id = "a b".into(),
+        |c| c.limits.max_body = 0,
+        |c| c.limits.requests_per_minute = 0,
+        |c| c.limits.callbacks_per_minute = 0,
+        |c| c.limits.max_amount = 0,
+        |c| c.public_url = format!("http://h/{}", "a".repeat(2048 - 8)),
+        |c| c.public_url = "http://h/a b".into(),
+        |c| c.public_url = "http://h/a#b".into(),
+        |c| c.public_url = "http://user@h".into(),
+        |c| c.public_url = "http://h:8x".into(),
+    ];
+    for (number, change) in bad.into_iter().enumerate() {
+        let mut config = config();
+        change(&mut config);
+        let refused = Sandbox::new(config).unwrap_err();
+        assert!(!refused.to_string().is_empty(), "{number}");
+    }
+    for url in ["http://", "http://:80/x", "http://h?x=1"] {
+        assert_eq!(url_path(url), None, "{url}");
+    }
+}
+
+#[test]
+fn the_hosted_limits() {
+    let hosted = Limits {
+        max_body: 64 * 1024,
+        max_payments: 25,
+        max_refunds: 5,
+        max_log: 25,
+        max_queue: 25,
+        max_flights: 10,
+        max_tokens: 10,
+        max_external_ids: 1000,
+        requests_per_minute: 120,
+        callbacks_per_minute: 60,
+        max_amount: 1_000_000_000,
+        retry_seconds: vec![120, 600, 1800, 5400, 12_600],
+    };
+    assert_eq!(Limits::hosted(), hosted);
+}
+
+#[test]
+fn commands_at_their_limits() {
+    let mut app = App::new();
+    let next =
+        |app: &mut App, reply: NextReply| app.command(Command::NextReply { reply: Some(reply) });
+    for (status, case, ok) in [
+        (399, 0, false),
+        (400, 99, true),
+        (599, 0, true),
+        (600, 0, false),
+        (500, 100, false),
+    ] {
+        let done = next(&mut app, NextReply::Error { status, case });
+        assert_eq!(done.is_ok(), ok, "{status} {case}");
+    }
+    assert!(next(&mut app, NextReply::Timeout { delay_ms: 60_000 }).is_ok());
+    let refused = next(&mut app, NextReply::Timeout { delay_ms: 60_001 }).unwrap_err();
+    assert!(refused.to_string().contains("60000"), "{refused}");
+
+    let ten_years = 10 * 365 * 86_400;
+    app.command(Command::AdvanceClock { seconds: ten_years })
+        .unwrap();
+    assert!(app.command(Command::AdvanceClock { seconds: 1 }).is_err());
+    assert_eq!(app.view().offset_seconds, ten_years);
+}
+
+#[test]
+fn the_shown_time_is_the_time_in_jakarta() {
+    assert_eq!(timestamp(NOW), TIMESTAMP);
+    assert_eq!(timestamp(0), "1970-01-01T07:00:00+07:00");
+    for (millis, text) in [
+        (951_843_599_000, "2000-02-29T23:59:59+07:00"),
+        (951_843_600_000, "2000-03-01T00:00:00+07:00"),
+        (u64::MAX, "9999-12-31T23:59:59+07:00"),
+    ] {
+        assert_eq!(timestamp(millis), text);
+    }
+}
+
+proptest! {
+    #[test]
+    fn every_shown_time_reads_back(seconds in 0u64..253_402_275_599) {
+        let read = latih_core::unix_seconds(&timestamp(seconds * 1000));
+        prop_assert_eq!(read, Some(seconds as i64));
+    }
+}
+
+#[test]
+fn an_external_id_stays_used_for_the_whole_day() {
+    let mut app = App::new();
+    let request = app.signed("POST", GENERATE, b"{}");
+    app.send(&request);
+    // Hours later the same day, with a new token.
+    app.command(Command::AdvanceClock { seconds: 13 * 3600 })
+        .unwrap();
+    app.token = app.fetch_token();
+    let mut again = app.signed("POST", GENERATE, b"{}");
+    again.headers.0[5].1 = request.headers.get("X-EXTERNAL-ID").unwrap().into();
+    assert_eq!(app.send(&again).1["responseCode"], "4094700");
+}
+
+#[test]
+fn the_rate_limit_is_for_a_whole_minute() {
+    let mut config = config();
+    config.limits.requests_per_minute = 2;
+    let mut app = App::with(config);
+    let request = app.signed("POST", "/x", b"{}");
+    assert_eq!(app.send(&request).0, 404);
+    app.now += 1_001;
+    assert_eq!(app.send(&request).0, 429);
+    // The token request is told in its own service code.
+    let token = token_request(r#"{"grantType":"client_credentials"}"#);
+    assert_eq!(app.send(&token).1["responseCode"], "4297300");
+    app.now += 60_000;
+    assert_eq!(app.send(&request).0, 404);
+}
+
+#[test]
+fn a_body_of_the_largest_size_is_read() {
+    let mut config = config();
+    config.limits.max_body = 2000;
+    let mut app = App::with(config);
+    let mut body = json!({ "partnerReferenceNo": "a", "amount": money("1.00") }).to_string();
+    body.push_str(&" ".repeat(2000 - body.len()));
+    let request = app.signed("POST", GENERATE, body.as_bytes());
+    assert_eq!(app.send(&request).1["responseCode"], "2004700");
+    assert_eq!(app.view().requests.last().unwrap().body, body);
+}
+
+#[test]
+fn every_refusal_has_its_message() {
+    let mut app = App::new();
+    for (status, case, message) in [
+        (400, 0, "Bad request"),
+        (400, 1, "Invalid field format"),
+        (400, 2, "Invalid mandatory field"),
+        (401, 0, "Unauthorized"),
+        (401, 1, "Invalid token"),
+        (403, 0, "Transaction expired"),
+        (403, 2, "Exceeds transaction amount limit"),
+        (403, 14, "Insufficient funds"),
+        (403, 15, "Transaction not permitted"),
+        (403, 18, "Inactive account"),
+        (404, 0, "Invalid transaction status"),
+        (404, 1, "Transaction not found"),
+        (404, 8, "Invalid merchant"),
+        (404, 11, "Invalid account"),
+        (404, 12, "Invalid bill or virtual account"),
+        (404, 13, "Invalid amount"),
+        (404, 14, "Paid bill"),
+        (404, 16, "Partner not found"),
+        (404, 18, "Inconsistent request"),
+        (404, 19, "Invalid bill or virtual account"),
+        (404, 99, "Not found"),
+        (405, 1, "Requested operation is not allowed"),
+        (409, 0, "Conflict"),
+        (409, 1, "Duplicate partnerReferenceNo"),
+        (429, 0, "Too many requests"),
+        (500, 0, "General error"),
+        (500, 1, "Internal server error"),
+        (500, 2, "External server error"),
+        (504, 0, "Timeout"),
+        (502, 0, "Error"),
+    ] {
+        let reply = Some(NextReply::Error { status, case });
+        app.command(Command::NextReply { reply }).unwrap();
+        let (code, body) = app.post(GENERATE, json!({}));
+        assert_eq!(code, format!("{status}47{case:02}"));
+        assert_eq!(body["responseMessage"], message, "{code}");
+    }
+    let made = json!({ "partnerReferenceNo": "a", "amount": money("1.00") });
+    assert_eq!(app.post(GENERATE, made).1["responseMessage"], "Successful");
+    let reply = Some(NextReply::Pending);
+    app.command(Command::NextReply { reply }).unwrap();
+    let made = json!({ "partnerReferenceNo": "b", "amount": money("1.00") });
+    let (_, body) = app.post(GENERATE, made);
+    assert_eq!(body["responseMessage"], "Request in progress");
+}
+
+#[test]
+fn requests_from_a_web_page_are_refused() {
+    let mut app = App::new();
+    for (origin, status) in [
+        ("https://shop.example", 401),
+        ("null", 401),
+        // The SNAP header of the same name is no web origin (A25).
+        ("www.shop.example", 200),
+    ] {
+        let body = json!({ "partnerReferenceNo": origin, "amount": money("1.00") });
+        let mut request = app.signed("POST", GENERATE, body.to_string().as_bytes());
+        request.headers.push("Origin", origin);
+        assert_eq!(app.send(&request).0, status, "{origin}");
+    }
+}
+
+#[test]
+fn each_header_mistake_has_its_code() {
+    let mut app = App::new();
+    let body = json!({ "partnerReferenceNo": "a", "amount": money("1.00") }).to_string();
+    let mut with = |name: &str, value: Option<&str>| {
+        let mut request = app.signed("POST", GENERATE, body.as_bytes());
+        request.headers.0.retain(|(n, _)| n != name);
+        if let Some(value) = value {
+            request.headers.push(name, value);
+        }
+        app.send(&request).1["responseCode"].clone()
+    };
+    let long = "p".repeat(37);
+    assert_eq!(with("X-PARTNER-ID", Some(&long)), "4004701");
+    assert_eq!(with("X-PARTNER-ID", Some("p\u{e9}")), "4004701");
+    assert_eq!(with("CHANNEL-ID", None), "4004702");
+    assert_eq!(with("X-SIGNATURE", None), "4004702");
+    assert_eq!(with("X-TIMESTAMP", Some("today")), "4004701");
+    assert_eq!(with("Authorization", Some("Basic abc")), "4014701");
+
+    let mut cut = app.signed("POST", GENERATE, b"{}");
+    cut.body = b"{\"a".to_vec();
+    assert_eq!(app.send(&cut).1["responseCode"], "4004700");
+
+    let empty = json!({ "partnerReferenceNo": "", "amount": money("1.00") });
+    assert_eq!(app.post(GENERATE, empty).0, "4004702");
+
+    let token = |remove: &str, value: Option<&str>| {
+        let mut request = token_request(r#"{"grantType":"client_credentials"}"#);
+        request.headers.0.retain(|(n, _)| n != remove);
+        if let Some(value) = value {
+            request.headers.push(remove, value);
+        }
+        request
+    };
+    for (request, code) in [
+        (token("X-SIGNATURE", None), "4007302"),
+        (token("X-TIMESTAMP", None), "4007302"),
+        (token("X-TIMESTAMP", Some("today")), "4007301"),
+        (token("X-CLIENT-KEY", None), "4007302"),
+    ] {
+        assert_eq!(app.send(&request).1["responseCode"], code);
+    }
+}
+
+#[test]
+fn the_log_shows_what_was_said() {
+    let mut app = App::new();
+    let body = json!({ "partnerReferenceNo": "a", "amount": money("1.00") }).to_string();
+    let request = app.signed("POST", GENERATE, body.as_bytes());
+    let response = app.sandbox.handle(&request, app.now);
+    let entry = app.view().requests.pop().unwrap();
+    assert_eq!(
+        (entry.method.as_str(), entry.path.as_str()),
+        ("POST", GENERATE)
+    );
+    assert_eq!(entry.body, body);
+    assert_eq!(entry.reply.as_bytes(), response.body);
+
+    let reference = app.view().payments[0].reference_no.clone();
+    run(&mut app, "pay", &reference, Fault::Late).unwrap();
+    app.now += 60_000;
+    let due = app.due();
+    app.answer(due[0].id, 500, json!({ "why": "boom" }));
+    assert_eq!(app.view().callbacks[0].answer, r#"{"why":"boom"}"#);
+}
+
+/// The log is cut by its size as JSON, where a quote takes two bytes and a
+/// control character six.
+#[test]
+fn a_log_is_cut_to_2048_bytes_of_json() {
+    let mut app = App::new();
+    for (text, kept) in [
+        ("a".repeat(2048), 2048),
+        ("a".repeat(2049), 2048),
+        ("\"".repeat(2000), 1024),
+        ("\\".repeat(2000), 1024),
+        ("\u{1}".repeat(2000), 341),
+    ] {
+        let request = app.signed("POST", "/x", text.as_bytes());
+        app.send(&request);
+        assert_eq!(app.view().requests.pop().unwrap().body.len(), kept);
+    }
+    // A secret that the cut would split does not show in part.
+    for before in [2000, 2030, 2047] {
+        let text = format!("{}{SECRET}{}", "a".repeat(before), "a".repeat(100));
+        let request = app.signed("POST", "/x", text.as_bytes());
+        app.send(&request);
+        let shown = app.view().requests.pop().unwrap().body;
+        assert!(!shown.contains("test-client"), "{before}: {shown}");
+    }
+    // Hiding the earlier ones shortens the text and brings the end into view.
+    let text = format!("{}{}", SECRET.repeat(75), "a".repeat(100));
+    let request = app.signed("POST", "/x", text.as_bytes());
+    app.send(&request);
+    let shown = app.view().requests.pop().unwrap().body;
+    assert!(!shown.contains("test-client"), "{shown}");
+    // A letter of two bytes is not cut in half.
+    let text = format!("{}\u{e9}", "a".repeat(2047));
+    let request = app.signed("POST", "/x", text.as_bytes());
+    app.send(&request);
+    assert_eq!(app.view().requests.pop().unwrap().body.len(), 2047);
+}
+
+#[test]
+fn logged_headers_share_one_budget() {
+    let mut app = App::new();
+    let mut request = app.signed("POST", "/x", b"{}");
+    for _ in 0..20 {
+        request.headers.push("X-CLIENT-KEY", "v".repeat(2000));
+    }
+    app.send(&request);
+    let entry = app.view().requests.pop().unwrap();
+    let size: usize = entry.headers.iter().map(|(n, v)| n.len() + v.len()).sum();
+    assert!((4000..=8192).contains(&size), "{size}");
+}
+
+#[test]
+fn a_va_name_holds_no_secret_on_the_screen() {
+    let mut app = App::new();
+    let body = json!({
+        "partnerServiceId": "   12345", "trxId": "t",
+        "virtualAccountName": SECRET,
+        "billDetails": [{ "billName": APP_PRIVATE }],
+    });
+    let (code, reply) = app.post("/v1.0/transfer-va/create-va", body);
+    assert_eq!(code, "2002700", "{reply}");
+    let view = serde_json::to_string(&app.view().payments).unwrap();
+    for hidden in [SECRET, "-----BEGIN"] {
+        assert!(!view.contains(hidden), "{view}");
+    }
+}
+
+/// An HMAC sandbox with a paid QR, and the token request that is now due.
+fn asking_for_a_token(config: Config) -> (App, Delivery) {
+    let mut app = App::with(config);
+    pay(&mut app);
+    let due = app.due().remove(0);
+    assert!(due.url.ends_with("/v1.0/access-token/b2b"), "{}", due.url);
+    (app, due)
+}
+
+#[test]
+fn only_a_usable_token_from_the_app_is_taken() {
+    let long = "t".repeat(2049);
+    for (status, token) in [
+        (200, ""),
+        (200, "two words"),
+        (200, long.as_str()),
+        (401, "token"),
+        (301, "token"),
+    ] {
+        let (mut app, asked) = asking_for_a_token(hmac_config());
+        app.answer(asked.id, status, json!({ "accessToken": token }));
+        assert!(app.due().is_empty(), "{status} {token}");
+        let callbacks = app.view().callbacks;
+        assert_eq!(callbacks[0].outcome, CallbackOutcome::Failed);
+    }
+    let (mut app, asked) = asking_for_a_token(hmac_config());
+    let longest = "t".repeat(2048);
+    app.answer(asked.id, 201, json!({ "accessToken": longest }));
+    let bearer = format!("Bearer {longest}");
+    assert_eq!(app.due()[0].headers.get("Authorization"), Some(&*bearer));
+}
+
+#[test]
+fn the_apps_token_is_used_until_it_ends_or_is_refused() {
+    let (mut app, asked) = asking_for_a_token(hmac_config());
+    let token = json!({ "accessToken": "one", "expiresIn": 900 });
+    app.answer(asked.id, 200, token);
+    let mut due = app.due();
+    // Neither a success, another 401, nor another status drops the token.
+    for (status, code) in [(200, "2005200"), (500, "5005201"), (401, "4015200")] {
+        app.answer(due[0].id, status, json!({ "responseCode": code }));
+        app.now += 1_000;
+        pay(&mut app);
+        due = app.due();
+        assert_eq!(
+            due[0].headers.get("Authorization"),
+            Some("Bearer one"),
+            "{code}"
+        );
+    }
+    app.answer(due[0].id, 401, json!({ "responseCode": "4015201" }));
+    pay(&mut app);
+    assert!(
+        app.due()[0].url.ends_with("/b2b"),
+        "a new token is asked for"
+    );
+
+    let (mut app, asked) = asking_for_a_token(hmac_config());
+    let token = json!({ "accessToken": "two", "expiresIn": "900" });
+    app.answer(asked.id, 200, token);
+    app.due();
+    app.command(Command::AdvanceClock { seconds: 899 }).unwrap();
+    // The app's own token to Latih ends at about the same time.
+    app.token = app.fetch_token();
+    pay(&mut app);
+    assert!(!app.due().iter().any(|d| d.url.ends_with("/b2b")));
+    app.command(Command::AdvanceClock { seconds: 1 }).unwrap();
+    app.token = app.fetch_token();
+    pay(&mut app);
+    assert!(app.due().iter().any(|d| d.url.ends_with("/b2b")));
+}
+
+/// The new address is another app, which must never see the old one's token.
+#[test]
+fn new_settings_drop_the_apps_token() {
+    let (mut app, asked) = asking_for_a_token(hmac_config());
+    app.answer(asked.id, 200, json!({ "accessToken": "old-app" }));
+    let due = app.due();
+    app.answer(due[0].id, 200, json!({ "responseCode": "2005200" }));
+    let mut config = app.sandbox.config().clone();
+    config.callback_base_url = Some("http://127.0.0.1:3999".into());
+    app.sandbox.set_config(config).unwrap();
+    pay(&mut app);
+    let due = app.due();
+    assert_eq!(due[0].url, "http://127.0.0.1:3999/v1.0/access-token/b2b");
+    assert_eq!(due.len(), 1);
+}
+
+#[test]
+fn the_apps_token_is_hidden_when_the_app_sends_it_back() {
+    let (mut app, asked) = asking_for_a_token(hmac_config());
+    app.answer(asked.id, 200, json!({ "accessToken": "their-token" }));
+    let request = app.signed("POST", "/x", br#"{"echo":"their-token"}"#);
+    app.send(&request);
+    let body = app.view().requests.pop().unwrap().body;
+    assert_eq!(body, r#"{"echo":"[hidden]"}"#);
+}
+
+#[test]
+fn a_failed_token_request_fails_only_what_is_due() {
+    let mut app = App::with(hmac_config());
+    pay(&mut app);
+    let reference = created(&mut app);
+    run(&mut app, "pay", &reference, Fault::Late).unwrap();
+    let asked = app.due().remove(0);
+    app.answer(asked.id, 500, json!({}));
+    let failed = app.view().callbacks;
+    let failed = failed.iter().filter(|c| c.product.is_some());
+    assert_eq!(failed.count(), 1);
+}
+
+#[test]
+fn a_full_minute_of_callbacks_waits_for_the_next() {
+    let mut config = config();
+    config.limits.callbacks_per_minute = 1;
+    let mut app = App::with(config);
+    app.now += 1_000;
+    pay(&mut app);
+    pay(&mut app);
+    let due = app.due();
+    assert_eq!(due.len(), 1);
+    app.answer(due[0].id, 200, json!({ "responseCode": "2005200" }));
+    assert_eq!(app.sandbox.next_due(), Some(NOW + 60_000));
 }

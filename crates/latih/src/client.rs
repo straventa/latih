@@ -186,6 +186,10 @@ mod tests {
             "100.100.100.200",
             "0.0.0.0",
             "::",
+            "255.255.255.255",
+            "224.0.0.1",
+            "ff02::1",
+            "192.0.0.192",
         ] {
             let ip: IpAddr = ip.parse().unwrap();
             assert!(never(ip.to_canonical()), "{ip}");
@@ -203,5 +207,40 @@ mod tests {
         let listed = Client::new(vec!["203.0.113.7".into(), "169.254.169.254".into()]);
         assert!(listed.addresses("203.0.113.7", 80).await.is_ok());
         assert!(listed.addresses("169.254.169.254", 80).await.is_err());
+    }
+
+    /// Answers one call with `length` bytes.
+    fn answering(length: usize) -> u16 {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.read(&mut [0; 1024]);
+            let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {length}\r\n\r\n");
+            let _ = stream.write_all(head.as_bytes());
+            let _ = stream.write_all(&vec![b'a'; length]);
+        });
+        port
+    }
+
+    #[tokio::test]
+    async fn an_answer_is_read_up_to_64_kib() {
+        for (length, read) in [(64 * 1024, true), (64 * 1024 + 1, false)] {
+            let url = format!("http://127.0.0.1:{}/", answering(length));
+            let sent = Client::default()
+                .send("POST", &url, &[], Vec::new(), TIMEOUT)
+                .await;
+            assert_eq!(sent.is_ok(), read, "{length}");
+        }
+    }
+
+    #[tokio::test]
+    async fn an_address_with_a_user_name_is_not_called() {
+        let url = format!("http://user@127.0.0.1:{}/", answering(0));
+        let sent = Client::default()
+            .send("POST", &url, &[], Vec::new(), TIMEOUT)
+            .await;
+        assert!(matches!(sent, Err(SendError::Failed(why)) if why.contains("plain host name")));
     }
 }

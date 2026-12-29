@@ -401,4 +401,36 @@ mod tests {
         );
         assert_eq!(exit_code_all(&[summary]), 0);
     }
+
+    #[test]
+    fn a_report_for_machines_tells_failed_from_not_checked() {
+        let rows = [
+            Row::new(Scenario::Paid, Status::Fail, "no"),
+            Row::new(Scenario::Late, Status::NotChecked, "no route"),
+            Row::new(Scenario::ForgedToken, Status::Skipped, "rsa"),
+        ];
+        let out = write(Format::Junit, "qris", None, &rows);
+        assert!(
+            out.contains("tests=\"3\" failures=\"1\" skipped=\"2\""),
+            "{out}"
+        );
+
+        let all = [
+            Summary::of("bca", &rows[..1]),
+            Summary::of("doku", &rows[1..]),
+            Summary::of("winpay", &[Row::new(Scenario::Paid, Status::Pass, "")]),
+        ];
+        assert_eq!(all[1].detail, "not checked: late");
+        let out = write_all(Format::Junit, "qris", &all, &[]);
+        assert!(out.contains("failures=\"1\" skipped=\"1\""), "{out}");
+        assert!(out.contains("<failure message=\"failed: paid;"), "{out}");
+        assert!(
+            out.contains("<skipped message=\"not checked: not checked: late"),
+            "{out}"
+        );
+        assert!(out.contains("<system-out>1 scenarios passed"), "{out}");
+        let out = write_all(Format::Text, "va", &all, &["doku"]);
+        assert!(out.contains("No va callback: doku."), "{out}");
+        assert!(!write_all(Format::Text, "va", &all, &[]).contains("No va callback"));
+    }
 }

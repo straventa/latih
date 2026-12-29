@@ -626,3 +626,77 @@ fn an_unknown_provider_is_refused() {
     config.provider = Some("nobody".into());
     assert_eq!(Sandbox::new(config).unwrap_err(), ConfigError::Provider);
 }
+
+/// What each profile changes besides the body and the path.
+#[test]
+fn each_profile_has_its_times_and_signing() {
+    let midtrans: Option<&[u64]> = Some(&[120, 600, 1800, 5400, 12_600]);
+    let doku: Option<&[u64]> = Some(&[1800, 19_800, 21_600]);
+    let durianpay: Option<&[u64]> = Some(&[120, 180, 300, 4800, 7200]);
+    let winpay: Option<&[u64]> = Some(&[120, 600]);
+    let day = Some(86_400_000);
+    let minutes = |n: u64| Some(n * 60_000);
+    let found: Vec<_> = provider::PROFILES
+        .iter()
+        .map(|p| (p.name, p.signing, p.retry_seconds, p.open_ms, p.signs_body))
+        .collect();
+    let (rsa, hmac) = (Some(Signing::Rsa), Some(Signing::Hmac));
+    assert_eq!(
+        found,
+        [
+            ("bca", None, None, None, true),
+            ("midtrans", rsa, midtrans, minutes(15), true),
+            ("midtrans", rsa, midtrans, day, true),
+            ("midtrans", rsa, midtrans, None, true),
+            ("doku", hmac, doku, None, true),
+            ("doku", hmac, doku, None, true),
+            ("durianpay", rsa, durianpay, day, true),
+            ("durianpay", rsa, durianpay, None, true),
+            ("winpay", rsa, winpay, None, true),
+            ("winpay", rsa, winpay, None, true),
+            ("faspay", rsa, None, None, true),
+            ("faspay", rsa, None, None, true),
+            ("nicepay", rsa, None, minutes(5), false),
+            ("nicepay", rsa, None, None, false),
+        ]
+    );
+    for profile in provider::PROFILES {
+        assert!(!profile.label.is_empty(), "{}", profile.name);
+    }
+    for name in provider::names() {
+        let signs = provider::signing(name);
+        let expected = match name {
+            "bca" => None,
+            "doku" => hmac,
+            _ => rsa,
+        };
+        assert_eq!(signs, expected, "{name}");
+        assert!(provider::of(name).all(|p| p.name == name));
+        assert!(provider::of(name).count() > 0);
+    }
+}
+
+#[test]
+fn a_fault_a_signature_would_not_show_is_refused() {
+    for (name, signing, refused) in [
+        ("nicepay", Signing::Rsa, true),
+        ("nicepay", Signing::Hmac, false),
+        ("bca", Signing::Rsa, false),
+    ] {
+        for fault in [Fault::TamperedBody, Fault::WrongPath] {
+            let mut config = config();
+            config.provider = Some(name.into());
+            config.callback_signing = signing;
+            let mut app = App::with(config);
+            app.command(Command::Sample {
+                product: Product::Va,
+            })
+            .unwrap();
+            let reference = app.view().payments[0].reference_no.clone();
+            let done = app.json_command(json!({
+                "type": "va", "action": "pay", "reference_no": reference, "fault": fault,
+            }));
+            assert_eq!(done.is_err(), refused, "{name} {signing:?} {fault:?}");
+        }
+    }
+}

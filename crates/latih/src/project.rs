@@ -193,3 +193,14 @@ pub fn random() -> Result<[u8; 32], String> {
     getrandom::fill(&mut bytes).map_err(|_| "the system gave no random numbers")?;
     Ok(bytes)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Settings;
+
+    #[test]
+    fn the_port_is_8520_when_none_is_set() {
+        let settings: Settings = toml::from_str("").unwrap();
+        assert_eq!(settings.port, 8520);
+    }
+}

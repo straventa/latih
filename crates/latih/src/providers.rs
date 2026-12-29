@@ -46,3 +46,24 @@ pub fn list() -> String {
     out.push_str("\nTEST - NOT A PAYMENT\n");
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::list;
+
+    /// A developer must know what a provider's signature leaves out.
+    #[test]
+    fn the_list_says_how_each_provider_signs() {
+        let list = list();
+        for (name, signing) in [
+            ("bca", "not stated, so Latih's default"),
+            ("midtrans", "rsa"),
+            ("doku", "hmac"),
+            ("nicepay", "rsa over clientId|X-TIMESTAMP"),
+        ] {
+            let block = list.split(&format!("\n{name}\n")).nth(1).unwrap();
+            let line = block.lines().nth(1).unwrap();
+            assert_eq!(line, format!("  signing   {signing}"), "{name}");
+        }
+    }
+}

@@ -351,3 +351,28 @@ fn page(path: &str) -> Response {
     ];
     (headers, body).into_response()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::content_type;
+
+    /// A browser runs a script or a WebAssembly file only with its own type.
+    #[test]
+    fn each_file_of_the_page_has_its_type() {
+        for (name, kind) in [
+            ("a.html", "text/html; charset=utf-8"),
+            ("a.js", "text/javascript"),
+            ("a.mjs", "text/javascript"),
+            ("a.css", "text/css"),
+            ("a.json", "application/json"),
+            ("a.wasm", "application/wasm"),
+            ("a.svg", "image/svg+xml"),
+            ("a.png", "image/png"),
+            ("a.ico", "image/x-icon"),
+            ("a.woff2", "font/woff2"),
+            ("a", "application/octet-stream"),
+        ] {
+            assert_eq!(content_type(name), kind, "{name}");
+        }
+    }
+}

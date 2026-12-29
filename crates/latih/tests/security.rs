@@ -186,3 +186,109 @@ fn the_callback_address_and_signing_can_be_changed() {
     let wrong = json!({ "signing": "md5" });
     assert_eq!(post(port, "/_latih/signing", &wrong).0, 400);
 }
+
+/// `up` as others would reach it: the control routes need the token.
+#[test]
+fn the_control_routes_need_the_whole_token() {
+    let dir = folder("token");
+    init(&dir, &[]);
+    // 16 characters, the shortest that is taken.
+    let token = "only-for-a-test!";
+    let public = ["--public-url", "http://latih.example"];
+    let (_latih, port) = up_public(&dir, public[1], token);
+    let local = format!("127.0.0.1:{port}");
+    let status = |authorization: Option<&str>| {
+        let mut headers = vec![("Host", local.as_str())];
+        if let Some(value) = authorization {
+            headers.push(("Authorization", value));
+        }
+        http(port, "GET", "/_latih/keys", &headers, "").0
+    };
+    for wrong in [
+        None,
+        Some(""),
+        Some("Bearer "),
+        Some(token),
+        Some("Bearer only-for-a-test"),
+        Some("Bearer only-for-a-test!0"),
+        Some("Bearer only-for-a-tesT!"),
+        Some("Bearer pnly-for-a-test!"),
+        // Two wrong bytes whose differences are the same.
+        Some("Bearer noly-for-a-test!"),
+        Some("Basic only-for-a-test!"),
+    ] {
+        assert_eq!(status(wrong), 401, "{wrong:?}");
+    }
+    assert_eq!(status(Some("Bearer only-for-a-test!")), 200);
+    // The public address is Latih's own too.
+    let named = [("Host", "latih.example")];
+    assert_eq!(http(port, "GET", "/", &named, "").0, 200);
+
+    for (token, why) in [("0123456789abcde", "short"), ("0123456789 abcdef", "space")] {
+        let args = ["up", "--port", "0", public[0], public[1]];
+        let done = latih(&dir, &args, &[("LATIH_TOKEN", token)]);
+        assert_eq!(done.code, 2, "{why}");
+    }
+}
+
+#[test]
+fn an_address_of_this_computer_needs_no_token() {
+    let dir = folder("local-url");
+    init(&dir, &[]);
+    for url in [
+        "http://localhost:1",
+        "http://LocalHost:1",
+        "http://127.0.0.2:1",
+        "http://[::1]:1",
+    ] {
+        let (_latih, port) = up_public(&dir, url, "");
+        let host = [("Host", &*format!("127.0.0.1:{port}"))];
+        let status = http(port, "GET", "/_latih/view", &host, "").0;
+        assert_eq!(status, 200, "{url}");
+    }
+}
+
+#[test]
+fn only_snap_routes_take_the_snap_origin() {
+    let dir = folder("origin");
+    init(&dir, &[]);
+    let (_latih, port) = up(&dir);
+    let status = |path: &str, origin: &str| {
+        let headers = [("Origin", origin), ("Content-Type", "application/json")];
+        http(port, "POST", path, &headers, "{}").0
+    };
+    let token = "/v1.0/access-token/b2b";
+    // The SNAP header of the same name reaches the provider, which answers it.
+    assert_eq!(status(token, "www.shop.example"), 400);
+    assert_eq!(status(token, "http://shop.example"), 403);
+    assert_eq!(status(token, "null"), 403);
+    assert_eq!(status("/_latih/command", "www.shop.example"), 403);
+    let two = [("Host", "127.0.0.1"), ("Host", "127.0.0.1")];
+    assert_eq!(http(port, "GET", "/", &two, "").0, 403);
+}
+
+#[test]
+fn a_body_over_128_kib_is_not_read() {
+    let dir = folder("large");
+    init(&dir, &[]);
+    let (_latih, port) = up(&dir);
+    let status = |path: &str, length: usize| {
+        let headers = [("Content-Type", "application/json")];
+        http(port, "POST", path, &headers, &" ".repeat(length)).0
+    };
+    for path in ["/_latih/command", "/v1.0/access-token/b2b"] {
+        assert_ne!(status(path, 128 * 1024), 413, "{path}");
+        assert_eq!(status(path, 128 * 1024 + 1), 413, "{path}");
+    }
+}
+
+#[test]
+fn a_file_the_page_does_not_have_is_not_found() {
+    let dir = folder("no-file");
+    init(&dir, &[]);
+    let (_latih, port) = up(&dir);
+    for (path, status) in [("/", 200), ("/pay/abc", 200), ("/nothing.js", 404)] {
+        assert_eq!(http(port, "GET", path, &[], "").0, status, "{path}");
+    }
+    assert_eq!(http(port, "POST", "/", &[], "").0, 404);
+}

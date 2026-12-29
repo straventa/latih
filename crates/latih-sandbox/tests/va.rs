@@ -822,3 +822,81 @@ fn provider_faults_apply() {
     set(&mut app, json!({ "kind": "pending" }));
     assert_eq!(call(&mut app, STATUS, number("1", json!({}))).0, "2022600");
 }
+
+#[test]
+fn a_bill_at_its_limits() {
+    let mut config = config();
+    config.limits.max_amount = 2_000_000;
+    let mut app = App::with(config);
+    let create_with = |app: &mut App, body: Value| call(app, CREATE, body).0;
+
+    // A total and no type is a closed amount.
+    let mut body = order("001", "trx-1", "C", "20000.00");
+    body.as_object_mut()
+        .unwrap()
+        .remove("virtualAccountTrxType");
+    let reference = create(&mut app, body);
+    assert!(pay(&mut app, &reference, Some("1.00")).is_err());
+    pay(&mut app, &reference, None).unwrap();
+
+    let over = order("002", "trx-2", "C", "20000.01");
+    assert_eq!(create_with(&mut app, over), "4042713");
+    let mut body = order("00a", "trx-3", "C", "1.00");
+    assert_eq!(create_with(&mut app, body), "4002701");
+
+    body = order("004", "trx-4", "O", "1.00");
+    body.as_object_mut().unwrap().remove("totalAmount");
+    let open = create(&mut app, body);
+    assert!(pay(&mut app, &open, Some("20000.01")).is_err());
+    pay(&mut app, &open, Some("20000.00")).unwrap();
+}
+
+#[test]
+fn only_what_can_be_done_is_offered() {
+    let mut app = App::new();
+    let reference = create(&mut app, order("001", "trx-1", "C", "10000.00"));
+    let actions = |app: &App| -> Vec<Value> {
+        let actions = newest(app).actions;
+        let named = actions.iter().map(|a| serde_json::to_value(a).unwrap());
+        named.map(|a| a["action"].clone()).collect()
+    };
+    assert_eq!(actions(&app), ["pay", "expire"]);
+    pay(&mut app, &reference, None).unwrap();
+    assert_eq!(actions(&app), ["notify"]);
+}
+
+#[test]
+fn a_part_paid_total_cannot_drop_to_what_was_paid() {
+    let mut app = App::new();
+    let reference = create(&mut app, order("001", "trx-1", "I", "10000.00"));
+    pay(&mut app, &reference, Some("4000.00")).unwrap();
+    for (total, code) in [("4000.00", "4042813"), ("4000.01", "2002800")] {
+        let body = order("001", "trx-1", "I", total);
+        assert_eq!(call(&mut app, UPDATE, body).0, code, "{total}");
+    }
+}
+
+#[test]
+fn status_finds_the_payment_it_is_asked_about() {
+    let mut app = App::new();
+    let first = create(&mut app, order("001", "trx-1", "N", "1.00"));
+    pay(&mut app, &first, Some("2.00")).unwrap();
+    let one_id = json_of(&one(&mut app))["paymentRequestId"].clone();
+    app.now += 1_000;
+    pay(&mut app, &first, Some("3.00")).unwrap();
+    let two_id = json_of(&one(&mut app))["paymentRequestId"].clone();
+    assert_ne!(one_id, two_id);
+    let asked = |app: &mut App, more: Value| {
+        let (code, body) = call(app, STATUS, number("001", more));
+        (code, body["virtualAccountData"]["paymentRequestId"].clone())
+    };
+    for id in [&one_id, &two_id] {
+        let found = asked(&mut app, json!({ "paymentRequestId": id }));
+        assert_eq!(found, ("2002600".into(), id.clone()));
+    }
+    assert_eq!(asked(&mut app, json!({})).1, two_id);
+    let unknown = asked(&mut app, json!({ "inquiryRequestId": "nothing" }));
+    assert_eq!(unknown.0, "4042601");
+    let other = number("002", json!({}));
+    assert_eq!(call(&mut app, STATUS, other).0, "4042601");
+}

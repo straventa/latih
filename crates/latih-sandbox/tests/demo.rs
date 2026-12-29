@@ -283,3 +283,101 @@ fn a_sample_payment_needs_no_app() {
     );
     assert!(view.requests.is_empty());
 }
+
+/// With both apps in HMAC mode, each gets its own token and never the other's.
+#[test]
+fn the_demo_app_and_the_developers_app_have_their_own_tokens() {
+    let mut config = config();
+    config.callback_signing = Signing::Hmac;
+    config.limits.max_flights = 1;
+    let mut app = App::with(config);
+    let mut demo = demo(Signing::Hmac);
+    let theirs = create(&mut demo, &mut app.sandbox, NOW);
+    app.sandbox.set_demo_orders(demo.orders());
+    let body = json!({ "partnerReferenceNo": "own-1", "amount": money("1.00") });
+    let (_, made) = app.post("/v1.0/qr/qr-mpm-generate", body);
+    let own = made["referenceNo"].as_str().unwrap().to_string();
+    pay(&mut app.sandbox, &own, None, NOW);
+    pay(&mut app.sandbox, &theirs, None, NOW);
+
+    // One flight at a time: the developer's token first.
+    let due = app.due();
+    assert_eq!(due.len(), 1);
+    assert!(!app.sandbox.for_demo(due[0].id));
+    app.answer(due[0].id, 200, json!({ "accessToken": "own-token" }));
+
+    let mut seen = Vec::new();
+    loop {
+        let due = app.due();
+        let Some(delivery) = due.first() else { break };
+        assert_eq!(due.len(), 1);
+        if app.sandbox.for_demo(delivery.id) {
+            let token = delivery.headers.get("Authorization");
+            assert_ne!(token, Some("Bearer own-token"));
+            seen.push("demo");
+            let result = demo.answer(delivery, NOW);
+            app.sandbox.delivered(delivery.id, result, NOW);
+        } else {
+            let token = delivery.headers.get("Authorization");
+            assert_eq!(token, Some("Bearer own-token"));
+            seen.push("own");
+            app.answer(delivery.id, 200, json!({ "responseCode": "2005200" }));
+        }
+    }
+    // The developer's callback, then the demo app's token and callback.
+    assert_eq!(seen, ["own", "demo", "demo"]);
+    assert_eq!(demo.orders()[0].credits, 1);
+}
+
+#[test]
+fn the_demo_app_follows_a_change_of_signing() {
+    let (mut app, mut sandbox) = (demo(Signing::Rsa), sandbox(Signing::Hmac));
+    app.set_signing(Signing::Hmac);
+    let reference = create(&mut app, &mut sandbox, NOW);
+    pay(&mut sandbox, &reference, None, NOW);
+    deliver(&mut app, &mut sandbox, NOW);
+    assert_eq!(app.orders()[0].credits, 1);
+}
+
+/// The demo app's token lasts 15 minutes, and only one it issued counts.
+#[test]
+fn the_demo_app_takes_its_live_token_only() {
+    let (mut app, mut sandbox) = (demo(Signing::Hmac), sandbox(Signing::Hmac));
+    let first = create(&mut app, &mut sandbox, NOW);
+    pay(&mut sandbox, &first, None, NOW);
+    deliver(&mut app, &mut sandbox, NOW);
+    // A minute later the provider still holds that token.
+    let third = create(&mut app, &mut sandbox, NOW);
+    pay(&mut sandbox, &third, Some(Fault::Late), NOW);
+    let answers = deliver(&mut app, &mut sandbox, NOW + 60_000);
+    assert_eq!(answers.last().unwrap()["responseCode"], "2005200");
+    let second = create(&mut app, &mut sandbox, NOW);
+    pay(&mut sandbox, &second, Some(Fault::ForgedToken), NOW);
+    let answers = deliver(&mut app, &mut sandbox, NOW);
+    assert_eq!(answers.last().unwrap()["responseCode"], "4015201");
+}
+
+#[test]
+fn the_demo_app_credits_rupiah_only_and_says_what_was_wrong() {
+    let (mut app, mut sandbox) = (demo(Signing::Rsa), sandbox(Signing::Rsa));
+    let reference = create(&mut app, &mut sandbox, NOW);
+    let body = json!({
+        "originalReferenceNo": reference,
+        "latestTransactionStatus": "00",
+        "amount": { "value": "10000.00", "currency": "USD" },
+    });
+    let answered = |app: &mut DemoApp, delivery: &Delivery| match app.answer(delivery, NOW) {
+        DeliveryResult::Answer { body, .. } => serde_json::from_slice::<Value>(&body).unwrap(),
+        other => panic!("{other:?}"),
+    };
+    let answer = answered(&mut app, &call(NOTIFY, body));
+    assert_eq!(answer["responseCode"], "4045213");
+    assert_eq!(app.orders()[0].credits, 0);
+
+    let mut cut = call(NOTIFY, json!({}));
+    cut.body = b"{\"a".to_vec();
+    assert_eq!(answered(&mut app, &cut)["responseCode"], "4005200");
+    let mut app = demo(Signing::Hmac);
+    let bare = call(NOTIFY, json!({}));
+    assert_eq!(answered(&mut app, &bare)["responseCode"], "4015201");
+}

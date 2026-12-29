@@ -563,3 +563,14 @@ fn provider_faults_apply() {
     let body = json!({ "originalPartnerReferenceNo": "a", "serviceCode": "54" });
     assert_eq!(app.post(STATUS, body).0, "2025500");
 }
+
+#[test]
+fn the_largest_amount_and_the_default_end() {
+    let mut config = config();
+    config.limits.max_amount = 2_000_000;
+    let mut app = App::with(config);
+    create_with(&mut app, order("most", "20000.00"));
+    assert_eq!(app.post(CREATE, order("over", "20000.01")).0, "4035402");
+    let end = app.view().payments[0].expires_at.clone();
+    assert_eq!(end, Some(timestamp(NOW + 15 * 60_000)));
+}
