@@ -167,22 +167,32 @@ jobs:
         with:
           category: /language:${{ matrix.language }}
           output: ${{ runner.temp }}/sarif
-      # CodeQL itself succeeds whatever it finds. Three rules do not count in
-      # test files, where they match made up secrets, a too small key that must
-      # be refused, and failed assertions that print their input. The Security
-      # tab still shows them.
+      # CodeQL itself succeeds whatever it finds. The list below holds the false
+      # alarms: one rule in one place each, with the reason. The Security tab
+      # still shows them.
       - name: fail on a finding of medium severity or higher
         run: |
-          found=$(jq -r '.runs[]
+          found=$(jq -r '
+            # Made up secrets of the tests.
+            [["rust/hard-coded-cryptographic-value", "^crates/[^/]+/tests/"],
+             # Failed test assertions that print their input.
+             ["rust/cleartext-logging", "^crates/[^/]+/tests/"],
+             # A too small key, made so that the test sees it refused.
+             ["java/insufficient-key-size", "^java/src/test/"],
+             # Runs the commands of our own guides, which is its purpose.
+             ["js/shell-command-injection-from-environment", "^scripts/check-docs\\.mjs$"],
+             # A stand in server of the page tests, listening on 127.0.0.1 only.
+             ["js/path-injection", "^web/tests/stub\\.ts$"],
+             # Reads the secret from the settings of the app, never from a request.
+             ["js/polynomial-redos", "^node/src/keys\\.ts$"]] as $false_alarms
+            | .runs[]
             | ([.tool.driver, (.tool.extensions // [])[]] | map(.rules // []) | add
                | map({ (.id): (.properties["security-severity"] // "0" | tonumber) }) | add) as $score
             | .results[] | select($score[.ruleId] >= 4)
-            | .locations[0].physicalLocation as $at
-            | select((.ruleId as $rule
-                | ["rust/hard-coded-cryptographic-value", "rust/cleartext-logging", "java/insufficient-key-size"]
-                | index($rule))
-                and ($at.artifactLocation.uri | test("^(crates/[^/]+/tests|java/src/test)/")) | not)
-            | "\(.ruleId) \($at.artifactLocation.uri):\($at.region.startLine)"' "$RUNNER_TEMP"/sarif/*.sarif)
+            | .ruleId as $rule | .locations[0].physicalLocation as $at
+            | select(any($false_alarms[];
+                . as [$r, $path] | $r == $rule and ($at.artifactLocation.uri | test($path))) | not)
+            | "\($rule) \($at.artifactLocation.uri):\($at.region.startLine)"' "$RUNNER_TEMP"/sarif/*.sarif)
           if [ -n "$found" ]; then
             echo "$found"
             exit 1
