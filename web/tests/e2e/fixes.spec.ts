@@ -58,9 +58,10 @@ test("install lines work when followed", async ({ page }) => {
   await expect(lines.last()).toHaveText("latih init\nlatih up");
   const cargo = (await page.getByRole("group", { name: "With Rust" }).textContent())!;
   expect(readme).toContain(`\`\`\`sh\n${cargo}\n\`\`\``);
-  for (const language of ["Node", "PHP", "Go", "Rust"]) {
+  const after = { Node: " (", PHP: " (", Go: " (", Java: " on Maven Central (", Rust: ", not in release 0.2.0 (" };
+  for (const [language, next] of Object.entries(after)) {
     const line = (await page.getByRole("group", { name: language, exact: true }).textContent())!;
-    expect(readme).toContain(`| \`${line}\` (`);
+    expect(readme).toContain(`| \`${line}\`${next}`);
   }
   await expect(page.getByRole("link", { name: "Source code" })).toHaveAttribute("href", "https://github.com/straventa/latih");
 });

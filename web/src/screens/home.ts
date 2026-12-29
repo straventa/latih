@@ -20,11 +20,13 @@ curl -fLO "${REPOSITORY}/releases/download/v0.2.0/latih-v0.2.0-$name.tar.gz"
 tar -xzf "latih-v0.2.0-$name.tar.gz" latih
 sudo mkdir -p /usr/local/bin && sudo mv latih /usr/local/bin/`;
 const INSTALL_CARGO = "cargo install latih --locked";
+/** The same lines as in README.md; a test compares them. */
 const LIBRARIES = [
   ["Node", "npm install latih-snap"],
   ["PHP", "composer require straventa/latih-snap"],
   ["Go", "go get github.com/straventa/latih/go"],
-  ["Rust", "cargo add latih-core"],
+  ["Java", "io.github.straventa:latih-snap:0.2.0"],
+  ["Rust", "cargo add latih-snap --git https://github.com/straventa/latih"],
 ] as const;
 const DOES: Key[] = ["doesQris", "doesVa", "doesDebit", "doesTransfer", "doesFaults"];
 const NOT: Key[] = ["notMoney", "notOlder", "notCertified", "notChecked", "notLive"];
@@ -109,6 +111,8 @@ export const home: Screen = (main, app) => {
           {},
           h("h1", {}, t("heroTitle")),
           h("p", { className: "lead" }, t("heroLead")),
+          h("p", {}, `${t("heroLibrary")} `,
+            h("a", { href: `${app.root}#/library`, attrs: { "data-app": "" } }, t("librariesSee"))),
         ),
         h("div", { className: "card preview" }, [working()].flat()),
         // After the demo on a narrow screen, so that Pay is on the first one.
@@ -141,7 +145,7 @@ export const home: Screen = (main, app) => {
         h("h2", {}, t("librariesTitle")),
         h("p", {}, t("librariesNote")),
         LIBRARIES.flatMap(([language, line]) => [h("h3", {}, language), code(language, `library-${language}`, line)]),
-        h("p", {}, h("a", { href: `${REPOSITORY}/blob/main/java/README.md`, attrs: { "data-k": "java" } }, t("librariesJava"))),
+        h("p", {}, h("a", { href: `${app.root}#/library`, attrs: { "data-app": "", "data-k": "library" } }, t("librariesSee"))),
       ),
       h("section", { className: "band" }, h("h2", {}, t("notTitle")), list(NOT)),
     );

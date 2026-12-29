@@ -349,7 +349,7 @@ function tokens(): TokenCache
 
 <!-- doc: file rust/src/snap.rs -->
 ```rust
-use latih_snap::{sign_token_request, Token, TokenCache};
+use latih_snap::{Token, TokenCache, sign_token_request};
 use serde_json::Value;
 use std::{env, error::Error, fs, sync::LazyLock, time::Duration, time::SystemTime};
 
@@ -382,9 +382,15 @@ pub static TOKENS: LazyLock<TokenCache> = LazyLock::new(|| {
         let headers: Vec<_> = signed.iter().collect();
         let body = br#"{"grantType":"client_credentials"}"#;
         let answer = post("/v1.0/access-token/b2b", &headers, body)?;
-        let value = answer["accessToken"].as_str().ok_or("no accessToken")?.to_owned();
+        let value = answer["accessToken"]
+            .as_str()
+            .ok_or("no accessToken")?
+            .to_owned();
         // SNAP writes the seconds as text: "900".
-        let seconds = answer["expiresIn"].as_str().ok_or("no expiresIn")?.parse()?;
+        let seconds = answer["expiresIn"]
+            .as_str()
+            .ok_or("no expiresIn")?
+            .parse()?;
         Ok(Token {
             value,
             lifetime: Duration::from_secs(seconds),
@@ -638,9 +644,9 @@ function isPaid(string $reference): bool
 
 <!-- doc: file rust/src/qris.rs -->
 ```rust
-use crate::snap::{post, setting, Failure, TOKENS};
-use latih_snap::{sign_transaction, Request, SigningKey};
-use serde_json::{json, Value};
+use crate::snap::{Failure, TOKENS, post, setting};
+use latih_snap::{Request, SigningKey, sign_transaction};
+use serde_json::{Value, json};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn call(path: &str, value: &Value, again: bool) -> Result<Value, Failure> {
@@ -659,7 +665,10 @@ fn call(path: &str, value: &Value, again: bool) -> Result<Value, Failure> {
     };
     let signed = sign_transaction(&request, key, SystemTime::now())?;
     let client_id = setting("SNAP_CLIENT_ID")?;
-    let external_id = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos().to_string();
+    let external_id = SystemTime::now()
+        .duration_since(UNIX_EPOCH)?
+        .as_nanos()
+        .to_string();
     let mut headers: Vec<_> = signed.iter().collect();
     headers.extend([
         ("X-PARTNER-ID", client_id.as_str()),
@@ -687,7 +696,10 @@ pub fn create_qris(order_id: &str, amount: &str) -> Result<String, Failure> {
         "merchantId": "EXAMPLE",
     });
     let reply = call("/v1.0/qr/qr-mpm-generate", &value, true)?;
-    Ok(reply["referenceNo"].as_str().ok_or("no referenceNo")?.to_owned())
+    Ok(reply["referenceNo"]
+        .as_str()
+        .ok_or("no referenceNo")?
+        .to_owned())
 }
 
 pub fn is_paid(reference: &str) -> Result<bool, Failure> {
@@ -971,7 +983,7 @@ function onCallback(Verifier $verifier, string $method, string $path, array $hea
 
 <!-- doc: file rust/src/payments.rs -->
 ```rust
-use latih_snap::{ack, reject, single_header, Callback, Reason, Reply, Verifier};
+use latih_snap::{Callback, Reason, Reply, Verifier, ack, reject, single_header};
 use serde_json::Value;
 use std::{collections::HashMap, sync::LazyLock, sync::Mutex, sync::MutexGuard};
 
@@ -990,7 +1002,9 @@ fn shop() -> MutexGuard<'static, Shop> {
 }
 
 pub fn save(id: &str, reference: &str, amount: &str) {
-    shop().orders.insert(id.into(), (reference.into(), amount.into()));
+    shop()
+        .orders
+        .insert(id.into(), (reference.into(), amount.into()));
 }
 
 pub fn reference(id: &str) -> Option<String> {
@@ -1005,18 +1019,32 @@ pub fn credit(id: &str) {
 }
 
 pub fn credits(id: &str) -> usize {
-    shop().credited.values().filter(|order| *order == id).count()
+    shop()
+        .credited
+        .values()
+        .filter(|order| *order == id)
+        .count()
 }
 
 /// Takes the raw bytes received and the path with its query.
-pub fn on_callback(verifier: &Verifier, path: &str, headers: &[(&str, &[u8])], body: &[u8]) -> Reply {
+pub fn on_callback(
+    verifier: &Verifier,
+    path: &str,
+    headers: &[(&str, &[u8])],
+    body: &[u8],
+) -> Reply {
     match check(verifier, path, headers, body) {
         Ok(()) => ack("52"),
         Err(reason) => reject("52", reason),
     }
 }
 
-fn check(verifier: &Verifier, path: &str, headers: &[(&str, &[u8])], body: &[u8]) -> Result<(), Reason> {
+fn check(
+    verifier: &Verifier,
+    path: &str,
+    headers: &[(&str, &[u8])],
+    body: &[u8],
+) -> Result<(), Reason> {
     // Refuses a header that came twice.
     let header = |name| single_header(headers.iter().copied(), name);
     let verified = verifier.verify(&Callback {
@@ -1245,7 +1273,7 @@ php php/payments_test.php
 <!-- doc: file rust/src/payments_test.rs -->
 ```rust
 use crate::payments::{credits, on_callback, save};
-use latih_snap::{signed_callback, SigningKey, Verifier};
+use latih_snap::{SigningKey, Verifier, signed_callback};
 use std::{error::Error, fs, time::SystemTime};
 
 #[test]
@@ -1257,15 +1285,32 @@ fn a_paid_callback_credits_once_and_a_forged_one_not_at_all() -> Result<(), Box<
         r#"{"originalPartnerReferenceNo":"order-1","originalReferenceNo":"ref-1","#,
         r#""latestTransactionStatus":"00","amount":{"value":"10000.00","currency":"IDR"}}"#,
     );
-    let key = SigningKey::Rsa { private_key: &private_key };
-    let call = signed_callback("/v1.0/qr/qr-mpm-notify", body.as_bytes(), key, SystemTime::now())?;
-    let headers: Vec<_> = call.headers.iter().map(|(n, v)| (n, v.as_bytes())).collect();
+    let key = SigningKey::Rsa {
+        private_key: &private_key,
+    };
+    let call = signed_callback(
+        "/v1.0/qr/qr-mpm-notify",
+        body.as_bytes(),
+        key,
+        SystemTime::now(),
+    )?;
+    let headers: Vec<_> = call
+        .headers
+        .iter()
+        .map(|(n, v)| (n, v.as_bytes()))
+        .collect();
 
     let forged = body.replace("10000.00", "1.00");
-    assert_eq!(on_callback(&verifier, &call.path, &headers, forged.as_bytes()).status, 401);
+    assert_eq!(
+        on_callback(&verifier, &call.path, &headers, forged.as_bytes()).status,
+        401
+    );
     assert_eq!(credits("order-1"), 0);
     for _ in 0..2 {
-        assert_eq!(on_callback(&verifier, &call.path, &headers, &call.body).status, 200);
+        assert_eq!(
+            on_callback(&verifier, &call.path, &headers, &call.body).status,
+            200
+        );
     }
     assert_eq!(credits("order-1"), 1);
     Ok(())
@@ -1688,9 +1733,9 @@ mod payments_test;
 mod qris;
 mod snap;
 
-use latih_snap::{reject, Reason, Verifier};
-use serde_json::{json, Value};
-use snap::{setting, Failure};
+use latih_snap::{Reason, Verifier, reject};
+use serde_json::{Value, json};
+use snap::{Failure, setting};
 use std::{fs, io::Read, sync::Arc, thread, time::SystemTime, time::UNIX_EPOCH};
 use tiny_http::{Header, Request, Response, Server};
 
@@ -1723,9 +1768,14 @@ fn serve(verifier: &Verifier, mut request: Request) -> Result<(), Failure> {
             .collect();
         let reply = payments::on_callback(verifier, &path, &received, &body);
         (reply.status, reply.headers.to_vec(), reply.body)
-    } else if setting("LATIH_TEST_ROUTES").is_ok_and(|on| on == "1") && path.starts_with("/latih/") {
+    } else if setting("LATIH_TEST_ROUTES").is_ok_and(|on| on == "1") && path.starts_with("/latih/")
+    {
         match test_route(&path, &serde_json::from_slice(&body)?) {
-            Ok(made) => (200, vec![("Content-Type", "application/json".to_owned())], made.to_string()),
+            Ok(made) => (
+                200,
+                vec![("Content-Type", "application/json".to_owned())],
+                made.to_string(),
+            ),
             Err(error) => {
                 eprintln!("{error}");
                 let reply = reject("52", Reason::Internal);
@@ -1747,7 +1797,10 @@ fn test_route(path: &str, asked: &Value) -> Result<Value, Failure> {
     let id = asked["partnerReferenceNo"].as_str().unwrap_or("");
     match path {
         "/latih/create" => {
-            let id = format!("order-{}", SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos());
+            let id = format!(
+                "order-{}",
+                SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
+            );
             let amount = "10000.00";
             let reference = qris::create_qris(&id, amount)?;
             payments::save(&id, &reference, amount);

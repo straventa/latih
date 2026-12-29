@@ -132,30 +132,41 @@ export function select(
   return made;
 }
 
-/** One choice of a few: one tab stop, arrow keys move it. */
+/**
+ * One choice of a few: one tab stop, arrow keys, Home and End move it. With
+ * `panel`, the ID of what the choice changes, these are tabs.
+ */
 export function segmented(
   key: string,
   label: string,
   options: [value: string, label: string][],
   value: string,
   onchange: (value: string) => void,
+  panel?: string,
 ): HTMLElement {
   return h(
     "div",
-    { className: "segmented", attrs: { role: "radiogroup", "aria-label": label } },
+    { className: "segmented", attrs: { role: panel ? "tablist" : "radiogroup", "aria-label": label } },
     options.map(([v, text], i) =>
       h(
         "button",
         {
           type: "button",
           tabIndex: v === value ? 0 : -1,
-          attrs: { role: "radio", "aria-checked": String(v === value), "data-k": `${key}-${v}` },
+          id: `${key}-${v}`,
+          attrs: {
+            ...(panel
+              ? { role: "tab", "aria-selected": String(v === value), "aria-controls": panel }
+              : { role: "radio", "aria-checked": String(v === value) }),
+            "data-k": `${key}-${v}`,
+          },
           onclick: () => onchange(v),
           onkeydown: (event: KeyboardEvent) => {
             const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
-            if (!step) return;
+            const end = { Home: 0, End: options.length - 1 }[event.key];
+            if (!step && end === undefined) return;
             event.preventDefault();
-            const next = options[(i + step + options.length) % options.length][0];
+            const next = options[end ?? (i + step! + options.length) % options.length][0];
             const group = (event.currentTarget as HTMLElement).parentElement!;
             const root = group.parentElement!;
             onchange(next);

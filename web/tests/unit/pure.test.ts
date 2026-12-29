@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { payReference, rootOf } from "../../src/app.ts";
+import { chosen, LANGUAGES, steps } from "../../src/guide.ts";
 import { hundredths, moment, rupiah, snapAmount } from "../../src/format.ts";
 import { dictionaries, messages } from "../../src/i18n.ts";
 import { curl, difference, parseRequest, signedParts } from "../../src/request.ts";
@@ -82,4 +83,22 @@ test("every named signature mistake has an Indonesian text", () => {
   );
   assert.equal(texts.length, 17);
   for (const text of texts) assert.ok(messages[text], text);
+});
+
+test("the guide has its seven steps for every language, in both languages", () => {
+  const read = (name: string) => steps(readFileSync(new URL(`../../../docs/guides/${name}`, import.meta.url), "utf8"));
+  const english = read("library.md");
+  assert.equal(english.length, 7);
+  assert.deepEqual(read("id/library.md").map((step) => step.common.length), english.map((step) => step.common.length));
+  for (const language of LANGUAGES) {
+    // Step 2, keys and settings, is the same for all.
+    for (const [i, step] of english.entries()) assert.equal((step.by[language]?.length ?? 0) > 0, i !== 1, `${language}, step ${i + 1}`);
+    assert(english[2].by[language]![0].file, `${language}: the file name of step 3`);
+  }
+});
+
+test("a language is read from the address, else the first", () => {
+  assert.equal(chosen("#/library/go"), "Go");
+  assert.equal(chosen("#/library/PHP"), "PHP");
+  for (const hash of ["#/library", "#/library/", "#/library/cobol", "#/library/__proto__"]) assert.equal(chosen(hash), "Node", hash);
 });
