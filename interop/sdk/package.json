@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "description": "The providers' own SDKs that the interop tests run, at fixed versions",
+  "dependencies": {
+    "doku-nodejs-library": "1.0.52",
+    "midtrans-client": "1.4.3",
+    "nodejs-nicepay": "1.2.1"
+  }
+}
