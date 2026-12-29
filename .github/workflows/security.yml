@@ -52,6 +52,16 @@ jobs:
           tar -xzf "$RUNNER_TEMP/zizmor.tar.gz" -C "$RUNNER_TEMP/bin"
           chmod +x "$RUNNER_TEMP/bin/osv-scanner" "$RUNNER_TEMP/bin/hadolint"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      # Trivy reads the Java dependencies from the local Maven folder. Without
+      # it, its own requests to Maven Central are refused as too many.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: fetch the Java dependencies
+        run: |
+          mvn -B -q -f java/pom.xml install -DskipTests
+          mvn -B -q -f java/example/pom.xml dependency:resolve
       # The three skipped files are the published keys of the test vectors in
       # spec/. They were made for the tests and protect nothing.
       - name: trivy vulnerabilities, misconfiguration and secrets (fails on medium or higher)
@@ -157,7 +167,10 @@ jobs:
         with:
           category: /language:${{ matrix.language }}
           output: ${{ runner.temp }}/sarif
-      # CodeQL itself succeeds whatever it finds.
+      # CodeQL itself succeeds whatever it finds. Three rules do not count in
+      # test files, where they match made up secrets, a too small key that must
+      # be refused, and failed assertions that print their input. The Security
+      # tab still shows them.
       - name: fail on a finding of medium severity or higher
         run: |
           found=$(jq -r '.runs[]
@@ -165,6 +178,10 @@ jobs:
                | map({ (.id): (.properties["security-severity"] // "0" | tonumber) }) | add) as $score
             | .results[] | select($score[.ruleId] >= 4)
             | .locations[0].physicalLocation as $at
+            | select((.ruleId as $rule
+                | ["rust/hard-coded-cryptographic-value", "rust/cleartext-logging", "java/insufficient-key-size"]
+                | index($rule))
+                and ($at.artifactLocation.uri | test("^(crates/[^/]+/tests|java/src/test)/")) | not)
             | "\(.ruleId) \($at.artifactLocation.uri):\($at.region.startLine)"' "$RUNNER_TEMP"/sarif/*.sarif)
           if [ -n "$found" ]; then
             echo "$found"
