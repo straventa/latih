@@ -33,7 +33,7 @@ Go 1.26 or newer.
 
 <!-- doc: as mkdir go && (cd go && go mod init shop && go mod edit -require=github.com/straventa/latih/go@v0.0.0 -replace="github.com/straventa/latih/go=$CLONE/go") -->
 ```sh
-mkdir go && (cd go && go mod init shop && go get github.com/straventa/latih/go@v0.2.0)
+mkdir go && (cd go && go mod init shop && go get github.com/straventa/latih/go@v0.3.0)
 ```
 
 ### Java
@@ -57,7 +57,7 @@ Java 17 and Maven for this sample; the library itself runs on Java 11. Save this
     <dependency>
       <groupId>io.github.straventa</groupId>
       <artifactId>latih-snap</artifactId>
-      <version>0.2.0</version>
+      <version>0.3.0</version>
     </dependency>
     <dependency>
       <groupId>com.fasterxml.jackson.core</groupId>
@@ -88,18 +88,18 @@ Java 17 and Maven for this sample; the library itself runs on Java 11. Save this
 
 PHP 8.2 or newer with `ext-openssl`, and Composer. The sample also uses `pdo_sqlite`.
 
-<!-- doc: as mkdir php && (cd php && composer init -q -n --name=example/shop && composer config repositories.latih "{\"type\":\"path\",\"url\":\"$CLONE/php\",\"options\":{\"symlink\":false,\"versions\":{\"straventa/latih-snap\":\"0.2.0\"}}}" && composer require -q straventa/latih-snap:0.2.0) -->
+<!-- doc: as mkdir php && (cd php && composer init -q -n --name=example/shop && composer config repositories.latih "{\"type\":\"path\",\"url\":\"$CLONE/php\",\"options\":{\"symlink\":false,\"versions\":{\"straventa/latih-snap\":\"0.3.0\"}}}" && composer require -q straventa/latih-snap:0.3.0) -->
 ```sh
 mkdir php && (cd php && composer require straventa/latih-snap)
 ```
 
 ### Rust
 
-Rust 1.88 or newer. `latih-snap` for Rust is newer than release 0.2.0, so take it from the repository. `ureq` is the HTTP client of this sample and `tiny_http` its server.
+Rust 1.88 or newer. `ureq` is the HTTP client of this sample and `tiny_http` its server.
 
 <!-- doc: as cargo init -q --name shop rust && (cd rust && cargo add -q latih-snap --path "$CLONE/crates/latih-snap" && cargo add -q serde_json ureq@3 tiny_http@0.12 && cargo build -q) -->
 ```sh
-cargo init --name shop rust && (cd rust && cargo add latih-snap --git https://github.com/straventa/latih && cargo add serde_json ureq@3 tiny_http@0.12)
+cargo init --name shop rust && (cd rust && cargo add latih-snap serde_json ureq@3 tiny_http@0.12)
 ```
 
 ## 2. Keys and settings

@@ -25,8 +25,8 @@ const LIBRARIES = [
   ["Node", "npm install latih-snap"],
   ["PHP", "composer require straventa/latih-snap"],
   ["Go", "go get github.com/straventa/latih/go"],
-  ["Java", "io.github.straventa:latih-snap:0.2.0"],
-  ["Rust", "cargo add latih-snap --git https://github.com/straventa/latih"],
+  ["Java", "io.github.straventa:latih-snap:0.3.0"],
+  ["Rust", "cargo add latih-snap"],
 ] as const;
 const DOES: Key[] = ["doesQris", "doesVa", "doesDebit", "doesTransfer", "doesFaults"];
 const NOT: Key[] = ["notMoney", "notOlder", "notCertified", "notChecked", "notLive"];

@@ -5,11 +5,8 @@ SNAP BI for Rust apps: verify callbacks, answer them, sign requests and reuse ac
 **Unofficial, not related to ASPI or any bank.** No provider or bank has checked it.
 
 ```sh
-cargo add latih-snap --git https://github.com/straventa/latih
-cargo add serde_json
+cargo add latih-snap serde_json
 ```
-
-It is newer than release 0.2.0 and not on crates.io yet, so take it from the repository.
 
 ## Receive a callback, call the provider
 

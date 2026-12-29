@@ -31,7 +31,7 @@ mkdir node && (cd node && npm init -y && npm install latih-snap)
 Go 1.26 atau lebih baru.
 
 ```sh
-mkdir go && (cd go && go mod init shop && go get github.com/straventa/latih/go@v0.2.0)
+mkdir go && (cd go && go mod init shop && go get github.com/straventa/latih/go@v0.3.0)
 ```
 
 ### Java
@@ -54,7 +54,7 @@ Contoh ini perlu Java 17 dan Maven; library-nya sendiri berjalan di Java 11. Sim
     <dependency>
       <groupId>io.github.straventa</groupId>
       <artifactId>latih-snap</artifactId>
-      <version>0.2.0</version>
+      <version>0.3.0</version>
     </dependency>
     <dependency>
       <groupId>com.fasterxml.jackson.core</groupId>
@@ -89,10 +89,10 @@ mkdir php && (cd php && composer require straventa/latih-snap)
 
 ### Rust
 
-Rust 1.88 atau lebih baru. `latih-snap` untuk Rust lebih baru dari rilis 0.2.0, jadi ambil dari repositori. `ureq` adalah HTTP client contoh ini dan `tiny_http` server-nya.
+Rust 1.88 atau lebih baru. `ureq` adalah HTTP client contoh ini dan `tiny_http` server-nya.
 
 ```sh
-cargo init --name shop rust && (cd rust && cargo add latih-snap --git https://github.com/straventa/latih && cargo add serde_json ureq@3 tiny_http@0.12)
+cargo init --name shop rust && (cd rust && cargo add latih-snap serde_json ureq@3 tiny_http@0.12)
 ```
 
 ## 2. Kunci dan pengaturan

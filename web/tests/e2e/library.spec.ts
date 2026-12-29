@@ -10,7 +10,7 @@ const INSTALL: Record<string, string> = {
   Go: "go get github.com/straventa/latih/go",
   Java: "<artifactId>latih-snap</artifactId>",
   PHP: "composer require straventa/latih-snap",
-  Rust: "cargo add latih-snap --git https://github.com/straventa/latih",
+  Rust: "cargo add latih-snap",
 };
 const guide = readFileSync(new URL("../../../docs/guides/library.md", import.meta.url), "utf8");
 

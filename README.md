@@ -238,10 +238,10 @@ To verify callbacks, sign requests and reuse tokens in your own app. [Integrate 
 
 | Language | Install | Example app |
 |---|---|---|
-| Rust 1.88 or newer | `cargo add latih-snap --git https://github.com/straventa/latih`, not in release 0.2.0 ([README](crates/latih-snap/README.md)) | QRIS and e-wallet |
+| Rust 1.88 or newer | `cargo add latih-snap` ([README](crates/latih-snap/README.md)) | QRIS and e-wallet |
 | Node 20 or newer | `npm install latih-snap` ([README](node/README.md)) | QRIS and virtual account |
 | Go 1.26 or newer | `go get github.com/straventa/latih/go` ([README](go/README.md)) | QRIS and e-wallet |
-| Java 11 or newer | `io.github.straventa:latih-snap:0.2.0` on Maven Central ([README](java/README.md)) | QRIS and e-wallet (Java 17) |
+| Java 11 or newer | `io.github.straventa:latih-snap:0.3.0` on Maven Central ([README](java/README.md)) | QRIS and e-wallet (Java 17) |
 | PHP 8.2 or newer | `composer require straventa/latih-snap` ([README](php/README.md)) | QRIS and virtual account |
 
 ## Security checks

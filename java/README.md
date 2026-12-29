@@ -10,11 +10,11 @@ Unofficial, not related to ASPI or any bank. No provider or bank has checked it.
 <dependency>
   <groupId>io.github.straventa</groupId>
   <artifactId>latih-snap</artifactId>
-  <version>0.2.0</version>
+  <version>0.3.0</version>
 </dependency>
 ```
 
-With Gradle: `implementation("io.github.straventa:latih-snap:0.2.0")`.
+With Gradle: `implementation("io.github.straventa:latih-snap:0.3.0")`.
 
 ## A callback handler
 

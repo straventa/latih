@@ -147,10 +147,10 @@ Untuk memverifikasi callback, menandatangani request, dan memakai ulang token di
 
 | Bahasa | Pasang |
 |---|---|
-| Rust 1.88 atau lebih baru | `cargo add latih-snap --git https://github.com/straventa/latih`, belum ada di rilis 0.2.0 |
+| Rust 1.88 atau lebih baru | `cargo add latih-snap` ([README](crates/latih-snap/README.md)) |
 | Node 20 atau lebih baru | `npm install latih-snap` ([README](node/README.md)) |
 | Go 1.26 atau lebih baru | `go get github.com/straventa/latih/go` ([README](go/README.md)) |
-| Java 11 atau lebih baru | `io.github.straventa:latih-snap:0.2.0` di Maven Central ([README](java/README.md)) |
+| Java 11 atau lebih baru | `io.github.straventa:latih-snap:0.3.0` di Maven Central ([README](java/README.md)) |
 | PHP 8.2 atau lebih baru | `composer require straventa/latih-snap` ([README](php/README.md)) |
 
 ## Pemeriksaan keamanan
