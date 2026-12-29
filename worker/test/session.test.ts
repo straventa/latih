@@ -143,7 +143,10 @@ describe("limits", () => {
     vi.setSystemTime(start);
   }
 
-  it("on new sessions for each visitor", async () => {
+  // The limiter runs outside this file and counts by the minute of the real clock.
+  it("on new sessions for each visitor", { timeout: 30_000 }, async () => {
+    const left = 60_000 - (Date.now() % 60_000);
+    if (left < 10_000) await new Promise((done) => setTimeout(done, left + 100));
     const create = (address: string) => post(`${ORIGIN}/api/sessions`, "", { "CF-Connecting-IP": address });
     const statuses = [];
     for (let i = 0; i < 6; i++) statuses.push((await create("192.0.2.1")).status);

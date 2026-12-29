@@ -6,7 +6,7 @@
 use serde_json::Value;
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -17,12 +17,14 @@ pub const LIMIT: Duration = Duration::from_secs(60);
 
 /// A port nobody listens on, never given twice in one test run. It is below the
 /// ports a system picks by itself, so nothing takes it before the test does.
+/// It is asked for, not opened: on macOS a program that another test starts at
+/// that moment can inherit an open port, and then holds it.
 pub fn free_port() -> u16 {
     static GIVEN: AtomicU32 = AtomicU32::new(0);
     loop {
         let n = std::process::id() + GIVEN.fetch_add(1, Ordering::Relaxed);
         let port = 20_000 + (n % 10_000) as u16;
-        if TcpListener::bind(("127.0.0.1", port)).is_ok() {
+        if TcpStream::connect(("127.0.0.1", port)).is_err() {
             return port;
         }
     }
