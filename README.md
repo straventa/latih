@@ -4,6 +4,8 @@
 
 Practise Indonesian payments before going live: dynamic QRIS, virtual accounts, e-wallet and transfers, including the callbacks that go wrong. It needs no bank account.
 
+It runs on your computer and calls your app on `localhost`, so you need no tunnel. It covers SNAP callbacks only, not a provider's own older format, such as Midtrans's `signature_key` or Xendit's callback token.
+
 Try it in your browser: **https://straventa.github.io/latih/**
 
 **TEST - NOT A PAYMENT. No money moves. Unofficial, not related to ASPI or any bank.** Early work.
@@ -25,14 +27,14 @@ case "$(uname -sm)" in
   "Linux x86_64") name=linux-x86_64 ;;
   "Linux aarch64") name=linux-arm64 ;;
 esac
-curl -fLO "https://github.com/straventa/latih/releases/download/v0.1.1/latih-v0.1.1-$name.tar.gz"
-tar -xzf "latih-v0.1.1-$name.tar.gz" latih
+curl -fLO "https://github.com/straventa/latih/releases/download/v0.2.0/latih-v0.2.0-$name.tar.gz"
+tar -xzf "latih-v0.2.0-$name.tar.gz" latih
 ```
 
 To see that this file was built by this repository, with the [GitHub CLI](https://cli.github.com):
 
 ```sh
-gh attestation verify "latih-v0.1.1-$name.tar.gz" --repo straventa/latih
+gh attestation verify "latih-v0.2.0-$name.tar.gz" --repo straventa/latih
 ```
 
 Then move the command to a folder on your `PATH`:
@@ -43,7 +45,7 @@ sudo mkdir -p /usr/local/bin && sudo mv latih /usr/local/bin/
 latih --version
 ```
 
-Every file and its checksum are on the [release page](https://github.com/straventa/latih/releases/tag/v0.1.1). A file downloaded with a browser may be blocked by macOS, as it has no Apple signature; one from `curl` is not.
+Every file and its checksum are on the [release page](https://github.com/straventa/latih/releases/tag/v0.2.0). A file downloaded with a browser may be blocked by macOS, as it has no Apple signature; one from `curl` is not.
 
 ### With Rust
 
@@ -67,7 +69,7 @@ For the web page of `latih up`, run `scripts/build-web.sh` before `cargo install
 
 ## Five minutes
 
-This uses the example app in [`examples/node-receiver`](examples/node-receiver), which needs Node 20 or newer. If you installed a release file, get the code first: `git clone --branch v0.1.1 https://github.com/straventa/latih`. Set `LATIH` to the folder of your clone, in every terminal you use:
+This uses the example app in [`examples/node-receiver`](examples/node-receiver), which needs Node 20 or newer. If you installed a release file, get the code first: `git clone --branch v0.2.0 https://github.com/straventa/latih`. Set `LATIH` to the folder of your clone, in every terminal you use:
 
 ```sh
 export LATIH=/path/to/your/clone
@@ -249,7 +251,7 @@ To verify callbacks, sign requests and reuse tokens in your own app. Java is not
 
 ## More
 
-Callbacks shaped after a provider's public documents, unofficially: [docs/providers.md](docs/providers.md). It is newer than v0.1.1: [build Latih from source](#from-source) to use it now.
+Callbacks shaped after a provider's public documents, unofficially: [docs/providers.md](docs/providers.md).
 
 [docs/plan.md](docs/plan.md), [docs/design.md](docs/design.md), [docs/contracts.md](docs/contracts.md), [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md).
 

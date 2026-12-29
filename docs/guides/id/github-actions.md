@@ -17,8 +17,8 @@ permissions:
 
 env:
   # Change both together. The checksum is in SHA256SUMS on the release page.
-  LATIH_VERSION: v0.1.1
-  LATIH_SHA256: 4de4478a03f03b58fc7ed69e2f9da52f071f4bd871e75061564dd2b1dbaaf3ae
+  LATIH_VERSION: v0.2.0
+  LATIH_SHA256: 1d7f5afce5603318be87a433ac7cc6e01531875d35333fdb024ca9963858ab73
 
 jobs:
   latih:
