@@ -175,6 +175,8 @@ jobs:
           found=$(jq -r '
             # Made up secrets of the tests.
             [["rust/hard-coded-cryptographic-value", "^crates/[^/]+/tests/"],
+             # The tests at the end of the example, with the test secret of spec/keys.
+             ["rust/hard-coded-cryptographic-value", "^crates/latih-snap/examples/app\\.rs$"],
              # Failed test assertions that print their input.
              ["rust/cleartext-logging", "^crates/[^/]+/tests/"],
              # A too small key, made so that the test sees it refused.
