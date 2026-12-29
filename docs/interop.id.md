@@ -6,7 +6,7 @@ Latih dibandingkan dengan dua hal yang tidak ditulisnya: penyedia tiruan kedua, 
 
 **Ini bukan uji terhadap penyedia yang sebenarnya.** Tidak ada permintaan yang dikirim ke penyedia atau bank mana pun, termasuk sandbox. Kesalahan yang sama pada tiruan dan Latih, atau aturan milik penyedia sebenarnya yang tidak tertulis di dokumen mana pun, tidak ditemukan di sini.
 
-Terakhir dijalankan pada 2026-12-29, terhadap `latih` 0.2.0 rilis untuk macOS arm64. [CI](../.github/workflows/interop.yml) membangun `latih` dari repositori.
+Terakhir dijalankan pada 2026-12-29, terhadap `latih` 0.3.0 rilis untuk macOS arm64. [CI](../.github/workflows/interop.yml) membangun `latih` dari repositori.
 
 ## Menjalankannya
 

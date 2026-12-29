@@ -5,7 +5,7 @@ Written 2026-12-25. The rest of this page is the plan. What exists is below.
 ## Status
 
 - **In this repository:** `latih init`, `check`, `explain` and `up` with its pages, the four payment types, RSA and HMAC, all 15 scenarios, the hosted sandbox as code, and libraries in Rust, Node, Go, Java and PHP.
-- **Online:** the public site, https://straventa.github.io/latih/, and the command and the Node, Go, Java and PHP libraries and `latih-core` for Rust, as v0.2.0. `latih-snap` for Rust is newer than that release. PHP has a mirror repository, `straventa/latih-snap-php`.
+- **Online:** the public site, https://straventa.github.io/latih/, and the command and the libraries for Node, Go, Java, PHP and Rust, all as v0.3.0. PHP has a mirror repository, `straventa/latih-snap-php`.
 - **Not done:** the hosted sandbox is not deployed. No outside security review. No `npx latih`, no Laravel example app and no provider profile for BRI (M8). The demand check has not started. The BRI profile is in [deferred-followups.md](deferred-followups.md).
 
 ## The product in one line

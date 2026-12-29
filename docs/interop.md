@@ -6,7 +6,7 @@ Latih is compared with two things it did not write: a second mock provider, and 
 
 **This is not a test against a real provider.** No request went to any provider or bank, sandbox included. A difference that the mock and Latih share, or a rule a real provider has and no document states, is not found here.
 
-Last run on 2026-12-29, against the released `latih` 0.2.0 for macOS arm64. [CI](../.github/workflows/interop.yml) builds `latih` from the repository instead.
+Last run on 2026-12-29, against the released `latih` 0.3.0 for macOS arm64. [CI](../.github/workflows/interop.yml) builds `latih` from the repository instead.
 
 ## Run it
 

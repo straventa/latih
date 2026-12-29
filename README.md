@@ -32,14 +32,14 @@ case "$(uname -sm)" in
   "Linux x86_64") name=linux-x86_64 ;;
   "Linux aarch64") name=linux-arm64 ;;
 esac
-curl -fLO "https://github.com/straventa/latih/releases/download/v0.2.0/latih-v0.2.0-$name.tar.gz"
-tar -xzf "latih-v0.2.0-$name.tar.gz" latih
+curl -fLO "https://github.com/straventa/latih/releases/download/v0.3.0/latih-v0.3.0-$name.tar.gz"
+tar -xzf "latih-v0.3.0-$name.tar.gz" latih
 ```
 
 To see that this file was built by this repository, with the [GitHub CLI](https://cli.github.com):
 
 ```sh
-gh attestation verify "latih-v0.2.0-$name.tar.gz" --repo straventa/latih
+gh attestation verify "latih-v0.3.0-$name.tar.gz" --repo straventa/latih
 ```
 
 Then move the command to a folder on your `PATH`:
@@ -50,7 +50,7 @@ sudo mkdir -p /usr/local/bin && sudo mv latih /usr/local/bin/
 latih --version
 ```
 
-Every file and its checksum are on the [release page](https://github.com/straventa/latih/releases/tag/v0.2.0). A file downloaded with a browser may be blocked by macOS, as it has no Apple signature; one from `curl` is not.
+Every file and its checksum are on the [release page](https://github.com/straventa/latih/releases/tag/v0.3.0). A file downloaded with a browser may be blocked by macOS, as it has no Apple signature; one from `curl` is not.
 
 ### With Rust
 
@@ -74,7 +74,7 @@ For the web page of `latih up`, run `scripts/build-web.sh` before `cargo install
 
 ## Five minutes
 
-This uses the example app in [`examples/node-receiver`](examples/node-receiver), which needs Node 20 or newer. If you installed a release file, get the code first: `git clone --branch v0.2.0 https://github.com/straventa/latih`. Set `LATIH` to the folder of your clone, in every terminal you use:
+This uses the example app in [`examples/node-receiver`](examples/node-receiver), which needs Node 20 or newer. If you installed a release file, get the code first: `git clone --branch v0.3.0 https://github.com/straventa/latih`. Set `LATIH` to the folder of your clone, in every terminal you use:
 
 ```sh
 export LATIH=/path/to/your/clone
