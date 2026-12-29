@@ -61,11 +61,11 @@ footer { border-top: 1px solid var(--hair); padding: var(--space-5) var(--space-
 .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .segmented { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); padding: var(--space-1); border: 1px solid var(--hair); border-radius: var(--r-md); background: var(--surface-2); align-self: flex-start; max-width: 100%; }
 .segmented button { min-height: 44px; min-width: 44px; padding: 0 var(--space-3); border: 2px solid transparent; border-radius: var(--r-sm); background: transparent; color: var(--ink-2); cursor: pointer; }
-.segmented button[aria-checked="true"] { background: var(--signal-100); border-color: var(--signal); color: var(--ink); font-weight: 600; }
+.segmented button:is([aria-checked="true"], [aria-selected="true"]) { background: var(--signal-100); border-color: var(--signal); color: var(--ink); font-weight: 600; }
 /* Forced colours paint every border, transparent ones too. */
 @media (forced-colors: active) {
   .segmented button { border-color: Canvas; }
-  .segmented button[aria-checked="true"] { border-color: Highlight; }
+  .segmented button:is([aria-checked="true"], [aria-selected="true"]) { border-color: Highlight; }
 }
 .field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .field label { font-size: 14px; font-weight: 500; }
@@ -172,7 +172,12 @@ mark { background: var(--danger-50); color: var(--danger-ink); text-decoration: 
 .band { border-top: 1px solid var(--hair); padding: var(--space-6) 0; display: flex; flex-direction: column; gap: var(--space-3); }
 h1.narrow { text-align: center; }
 .plain { padding-left: var(--space-5); max-width: 70ch; }
-.value { display: flex; flex-direction: column; gap: var(--space-2); }
+.value { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+
+/* Library */
+.file { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+/* Code keeps its lines; a long one scrolls inside its box. */
+pre.sample { white-space: pre; word-break: normal; overflow-wrap: normal; tab-size: 4; max-height: 360px; }
 
 @media (max-width: 767px) {
   .tools { order: 1; }

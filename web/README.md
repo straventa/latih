@@ -17,6 +17,9 @@ npm run e2e     # browser tests on the built folders; set PORT if 47821 to 47823
 SHOTS=/tmp/shots npm run e2e   # also pictures of every screen
 ```
 
+The public site has a Library screen (`#/library/<language>`). Its step titles and code are read from
+`docs/guides/library.md` and `docs/guides/id/library.md` when the site is built, so change them there.
+
 ## What the server of a build does
 
 - `/` gives `index.html`. The address of the app ends in `/`.

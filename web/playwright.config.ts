@@ -6,7 +6,7 @@ export const SITE = `http://127.0.0.1:${port}/latih/`;
 export const LOCAL = `http://127.0.0.1:${port + 1}/`;
 export const HOSTED = `http://127.0.0.1:${port + 2}/s/abc/`;
 
-const PAYMENTS = /(site|negative)\.spec\.ts/;
+const PAYMENTS = /(site|negative|library)\.spec\.ts/;
 
 export default defineConfig({
   testDir: "tests/e2e",

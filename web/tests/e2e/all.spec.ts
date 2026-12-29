@@ -65,6 +65,7 @@ const SCREENS: Screen[] = [
       await open('[data-k="act-approve"]')(page);
     },
   },
+  { name: "library", url: `${SITE}#/library`, ready: open("pre.sample") },
   { name: "local-empty", url: LOCAL, ready: open(".empty") },
   { name: "local-connect", url: `${LOCAL}#/connect`, ready: open('[data-k="copy-client_id"]') },
   { name: "hosted-connect", url: `${HOSTED}#/connect`, ready: open('[data-k="copy-challenge"]') },

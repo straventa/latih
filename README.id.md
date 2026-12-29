@@ -2,6 +2,11 @@
 
 [English](README.md)
 
+Latih adalah dua hal:
+
+- **Menguji aplikasi Anda** dengan perintah `latih`: ia menjadi penyedia pembayaran dan mengirim callback yang benar dan yang salah ke aplikasi Anda.
+- **Mengintegrasikan SNAP** dengan library, di Node, Go, Java, PHP, atau Rust: library menandatangani request, memakai ulang access token, serta memverifikasi dan menjawab callback. [Integrasikan SNAP dengan library](docs/guides/id/library.md).
+
 Berlatih menerima pembayaran Indonesia sebelum go-live: QRIS dinamis, virtual account, e-wallet, dan transfer, termasuk callback yang bermasalah. Tidak perlu rekening bank.
 
 Latih berjalan di komputer Anda dan memanggil aplikasi Anda di `localhost`, jadi tidak perlu tunnel. Hanya untuk callback SNAP, bukan format lama milik penyedia, misalnya `signature_key` Midtrans atau callback token Xendit.
@@ -21,6 +26,7 @@ Halaman ini adalah ringkasan. Penjelasan lengkapnya ada di [README berbahasa Ing
 
 ## Panduan
 
+- [Integrasikan SNAP dengan library](docs/guides/id/library.md)
 - [Menambahkan Latih ke aplikasi Express](docs/guides/id/express.md)
 - [Menambahkan Latih ke aplikasi Laravel](docs/guides/id/laravel.md)
 - [Menjalankan `latih check` di GitHub Actions](docs/guides/id/github-actions.md)
@@ -133,6 +139,18 @@ the body was hashed with its whitespace; minify it before hashing
 Expected string to sign: POST:/v1.0/qr/qr-mpm-query:[hidden]:9afeb0f2b203f254312ec8ded441d0318b7c34c57f8695ede42d2215a30c0960:2026-01-15T10:00:00+07:00
 TEST - NOT A PAYMENT
 ```
+
+## Library
+
+Untuk memverifikasi callback, menandatangani request, dan memakai ulang token di aplikasi Anda. [Panduannya](docs/guides/id/library.md) menunjukkan setiap langkah dalam lima bahasa. Library ini tidak punya HTTP client maupun alamat penyedia, dan hanya untuk SNAP.
+
+| Bahasa | Pasang |
+|---|---|
+| Rust 1.88 atau lebih baru | `cargo add latih-snap --git https://github.com/straventa/latih`, belum ada di rilis 0.2.0 |
+| Node 20 atau lebih baru | `npm install latih-snap` ([README](node/README.md)) |
+| Go 1.26 atau lebih baru | `go get github.com/straventa/latih/go` ([README](go/README.md)) |
+| Java 11 atau lebih baru | `io.github.straventa:latih-snap:0.2.0` di Maven Central ([README](java/README.md)) |
+| PHP 8.2 atau lebih baru | `composer require straventa/latih-snap` ([README](php/README.md)) |
 
 ## Batasan
 

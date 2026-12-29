@@ -15,6 +15,8 @@ const SCREENS: [name: string, url: string, steps: string[]][] = [
   ["local-transfer", LOCAL, ["product-transfer", "create"]],
   ["pay", `${SITE}#/practise`, ["product-debit", "create", "pay-page"]],
   ["checker", `${SITE}#/check`, ["example", "check"]],
+  ["library", `${SITE}#/library`, []],
+  ["library-php", `${SITE}#/library/php`, []],
   ["local-empty", LOCAL, ["product-transfer"]],
   ["local-connect", `${LOCAL}#/connect`, []],
   ["hosted-connect", `${HOSTED}#/connect`, []],

@@ -11,6 +11,7 @@ import { t, currentLanguage, setLanguage, type Key } from "./i18n.ts";
 import { check } from "./screens/check.ts";
 import { connect } from "./screens/connect.ts";
 import { home } from "./screens/home.ts";
+import { library } from "./screens/library.ts";
 import { pay } from "./screens/pay.ts";
 import { practise } from "./screens/practise.ts";
 import { start } from "./screens/start.ts";
@@ -54,6 +55,7 @@ const SCREENS: Record<string, [Key, Screen]> = OUTSIDE
   : {
       ...(SITE ? { home: ["home", home] as [Key, Screen] } : {}),
       practise: ["practise", practise],
+      ...(SITE ? { library: ["library", library] as [Key, Screen] } : {}),
       ...(SITE ? {} : { connect: ["connect", connect] as [Key, Screen] }),
       check: ["checker", check],
     };
@@ -67,7 +69,8 @@ let main: HTMLElement;
 
 function route(): string {
   if (payReference(location.pathname)) return "pay";
-  const name = location.hash.replace(/^#\/?/, "");
+  // What follows a second slash belongs to the screen.
+  const name = location.hash.replace(/^#\/?/, "").split("/")[0];
   return name in SCREENS ? name : Object.keys(SCREENS)[0];
 }
 

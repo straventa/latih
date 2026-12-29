@@ -1,8 +1,9 @@
 // Runs the commands and the code of the README and the guides, as a reader
-// would. Needs `latih` in target/debug, ports 3000 and 8520 free, and for the
-// Laravel guide and the container steps also Docker.
+// would. Needs `latih` in target/debug, ports 3000 and 8520 free, for the
+// Laravel guide, the library guide and the container steps also Docker, and for
+// the library guide also Go, Java with Maven, and Rust.
 //
-//   node scripts/check-docs.mjs pages readme express laravel docker
+//   node scripts/check-docs.mjs pages readme express laravel docker library
 //
 // Every code block is run or used. A comment before a block, not shown on the
 // page, says how:
@@ -37,6 +38,7 @@ const PARTS = {
   docker: ["README.md"],
   express: [`${guides}/express.md`, `${guides}/github-actions.md`, `${guides}/fix-failed-checks.md`],
   laravel: [`${guides}/laravel.md`, `${guides}/github-actions.md`],
+  library: [`${guides}/library.md`],
 };
 const LIMIT = 15 * 60_000;
 // PHP and Composer in one image, the one php/check.sh uses.
@@ -104,7 +106,7 @@ class Reader {
     this.running = [];
     mkdirSync(this.cwd);
     mkdirSync(join(this.work, "bin"));
-    if (name === "laravel") this.addPhp();
+    if (name === "laravel" || name === "library") this.addPhp();
     this.env.PATH = [join(this.work, "bin"), join(root, "target/debug"), process.env.PATH].join(":");
   }
 
@@ -117,7 +119,9 @@ class Reader {
         `#!/bin/sh
 exec docker run --rm --init --network host --label ${this.label} --user "$(id -u):$(id -g)" \\
   -v "${this.work}:${this.work}" -v "${root}:${root}:ro" -w "$PWD" \\
-  -e COMPOSER_HOME=/tmp/composer -e PHP_CLI_SERVER_WORKERS --entrypoint ${tool} ${PHP_IMAGE} "$@"
+  -e COMPOSER_HOME=/tmp/composer -e PHP_CLI_SERVER_WORKERS \\
+  -e SNAP_URL -e SNAP_CLIENT_ID -e SNAP_CLIENT_SECRET -e SNAP_PRIVATE_KEY_FILE \\
+  -e SNAP_PROVIDER_KEY_FILE -e LATIH_TEST_ROUTES --entrypoint ${tool} ${PHP_IMAGE} "$@"
 `,
       );
       chmodSync(file, 0o755);
