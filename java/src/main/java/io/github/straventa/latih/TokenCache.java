@@ -145,10 +145,12 @@ public final class TokenCache {
             if (early.compareTo(EARLY) > 0) {
                 early = EARLY;
             }
+            // Counted first: a lifetime too long for nanoseconds throws, and nothing is kept.
+            long life = fresh.lifetime().toNanos();
             synchronized (this) {
                 token = fresh;
-                refreshAt = asked + fresh.lifetime().minus(early).toNanos();
-                expiresAt = asked + fresh.lifetime().toNanos();
+                refreshAt = asked + life - early.toNanos();
+                expiresAt = asked + life;
                 pending = null;
             }
             result.complete(fresh.value());

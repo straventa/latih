@@ -31,8 +31,14 @@ public final class Reply {
     /**
      * Success with one more member, such as {@code virtualAccountData} for services 24 and 25.
      * {@code json} is the value as JSON that you wrote; it is not checked.
+     *
+     * @throws IllegalArgumentException if the member is the response code or message
      */
     public static Reply ack(String serviceCode, String member, String json) {
+        // A second one would replace the first for whoever reads the body.
+        if (member.equals("responseCode") || member.equals("responseMessage")) {
+            throw new IllegalArgumentException("the member is already in the body");
+        }
         String more = ",\"" + member + "\":" + json;
         return new Reply(200, serviceCode, "00", "Successful", more);
     }
