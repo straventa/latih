@@ -134,6 +134,22 @@ Expected string to sign: POST:/v1.0/qr/qr-mpm-query:[hidden]:9afeb0f2b203f254312
 TEST - NOT A PAYMENT
 ```
 
+## Pemeriksaan keamanan
+
+[![security](https://github.com/straventa/latih/actions/workflows/security.yml/badge.svg)](https://github.com/straventa/latih/actions/workflows/security.yml)
+
+Pemindai open source berikut berjalan pada setiap push ke `main`, pada pull request, dan sekali seminggu. Pemindai hanya menemukan masalah yang sudah dikenal, dan belum ada orang luar yang meninjau kodenya.
+
+| Yang dipindai | Alat |
+|---|---|
+| Kode dan workflow | CodeQL (Rust, Go, Java, JavaScript dan TypeScript, workflow; tidak termasuk PHP), Semgrep, zizmor |
+| Dependensi dengan celah yang sudah dikenal | cargo-deny, Trivy, OSV-Scanner, govulncheck, `npm audit`, `composer audit` |
+| Lisensi dan sumber dependensi | cargo-deny, Trivy |
+| Secret | gitleaks (seluruh riwayat), Trivy |
+| Dockerfile | Trivy, hadolint |
+
+Pengaturannya, termasuk tingkat yang membuat build gagal dan apa yang dilewati, ada di [security.yml](.github/workflows/security.yml) dan [checks.yml](.github/workflows/checks.yml).
+
 ## Batasan
 
 - Latih mengikuti dokumen SNAP yang terbuka untuk umum. Belum ada penyedia atau bank yang memeriksanya, dan belum ada callback asli yang dibandingkan. Lulus di sini bukan sertifikasi.

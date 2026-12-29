@@ -239,6 +239,22 @@ To verify callbacks, sign requests and reuse tokens in your own app. Java is not
 | Java 11 or newer | from a clone ([README](java/README.md)) | QRIS and e-wallet (Java 17) |
 | PHP 8.2 or newer | `composer require straventa/latih-snap` ([README](php/README.md)) | QRIS and virtual account |
 
+## Security checks
+
+[![security](https://github.com/straventa/latih/actions/workflows/security.yml/badge.svg)](https://github.com/straventa/latih/actions/workflows/security.yml)
+
+These open source scanners run on every push to `main`, on pull requests and once a week. Scanners find known problems only, and no outside person has reviewed the code.
+
+| Scanned | Tool |
+|---|---|
+| Code and workflows | CodeQL (Rust, Go, Java, JavaScript and TypeScript, workflows; not PHP), Semgrep, zizmor |
+| Dependencies with known flaws | cargo-deny, Trivy, OSV-Scanner, govulncheck, `npm audit`, `composer audit` |
+| Licences and sources of dependencies | cargo-deny, Trivy |
+| Secrets | gitleaks (whole history), Trivy |
+| Dockerfile | Trivy, hadolint |
+
+The settings, with the level at which each one fails the build and what it leaves out, are in [security.yml](.github/workflows/security.yml) and [checks.yml](.github/workflows/checks.yml).
+
 ## Limits
 
 - Latih follows public SNAP documents. No provider or bank has checked it, and no real callback has been compared. Where the documents are silent or disagree, the choice is in [docs/assumptions.md](docs/assumptions.md). Passing is not a certification.
