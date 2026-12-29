@@ -2,6 +2,11 @@
 
 [Bahasa Indonesia](README.id.md)
 
+Latih is two things:
+
+- **Test your app** with the `latih` command: it plays the provider and sends your app right and wrong callbacks.
+- **Integrate SNAP** with the library, in Node, Go, Java, PHP or Rust: it signs requests, reuses access tokens, and verifies and answers callbacks. [Integrate SNAP with the library](docs/guides/library.md).
+
 Practise Indonesian payments before going live: dynamic QRIS, virtual accounts, e-wallet and transfers, including the callbacks that go wrong. It needs no bank account.
 
 It runs on your computer and calls your app on `localhost`, so you need no tunnel. It covers SNAP callbacks only, not a provider's own older format, such as Midtrans's `signature_key` or Xendit's callback token.
@@ -142,7 +147,7 @@ latih check
 
 ### 4. Add Latih to your own app
 
-The guides go through it step by step: [Express](docs/guides/express.md) or [Laravel](docs/guides/laravel.md). Then [run it in GitHub Actions](docs/guides/github-actions.md) and [fix a failed check](docs/guides/fix-failed-checks.md).
+To use the library in your app, follow [Integrate SNAP with the library](docs/guides/library.md). To test an app, the guides go through it step by step: [Express](docs/guides/express.md) or [Laravel](docs/guides/laravel.md). Then [run it in GitHub Actions](docs/guides/github-actions.md) and [fix a failed check](docs/guides/fix-failed-checks.md).
 
 `latih check` needs two routes that must **never** be in a production build: one makes an unpaid order, one says how often it was credited. A third, optional one asks your app to query the status. `latih check --help` gives their exact JSON, and the example app shows them. Then set `app_url` and the paths in `latih.toml`. If your callbacks are on other paths, name them under `[callback_urls]`.
 
@@ -229,11 +234,11 @@ Run `scripts/build-web.sh` before `docker build` to have the page in the image. 
 <!-- doc: part -->
 ## Libraries
 
-To verify callbacks, sign requests and reuse tokens in your own app.
+To verify callbacks, sign requests and reuse tokens in your own app. [Integrate SNAP with the library](docs/guides/library.md) shows every step in all five languages. It has no HTTP client and no provider addresses, and it covers SNAP only.
 
 | Language | Install | Example app |
 |---|---|---|
-| Rust (verify and sign only) | `cargo add latih-core` ([README](crates/latih-core/README.md)) | none |
+| Rust 1.88 or newer | `cargo add latih-snap --git https://github.com/straventa/latih`, not in release 0.2.0 ([guide](docs/guides/library.md)). Verify and sign only: `cargo add latih-core` ([README](crates/latih-core/README.md)) | QRIS, in the guide |
 | Node 20 or newer | `npm install latih-snap` ([README](node/README.md)) | QRIS and virtual account |
 | Go 1.26 or newer | `go get github.com/straventa/latih/go` ([README](go/README.md)) | QRIS and e-wallet |
 | Java 11 or newer | `io.github.straventa:latih-snap:0.2.0` on Maven Central ([README](java/README.md)) | QRIS and e-wallet (Java 17) |
