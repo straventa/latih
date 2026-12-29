@@ -4,6 +4,8 @@
 #
 # See README.md for how to run it.
 FROM rust:1-alpine AS build
+# Alpine drops old package versions, so a pinned one would stop the build.
+# hadolint ignore=DL3018
 RUN apk add --no-cache musl-dev
 # The version of rust-toolchain.toml, which is not copied: its extra targets are
 # not needed here.
