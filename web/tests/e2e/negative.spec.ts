@@ -1,6 +1,8 @@
 /** Amounts that must be refused, and a payment pressed more than once. */
+import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
-import { LOCAL, SITE } from "../../playwright.config.ts";
+import { OWN, SITE } from "../../playwright.config.ts";
+import { stub } from "../stub.ts";
 import { expect, test } from "./fixtures.ts";
 
 const credits = (page: Page) => page.locator("#credits");
@@ -48,6 +50,9 @@ for (const [product, action] of [["QRIS", "Pay"], ["Virtual account", "Pay"], ["
 }
 
 test("a bad amount for a virtual account that takes any amount is refused, not ignored", async ({ page }) => {
+  // A server of its own: another test resets the shared one.
+  const port = OWN + test.info().parallelIndex;
+  const server = stub(fileURLToPath(new URL("../../dist-local", import.meta.url)), port, "/", "local");
   await page.route("**/_latih/view", async (route) => {
     const response = await route.fetch();
     const view = await response.json();
@@ -59,7 +64,7 @@ test("a bad amount for a virtual account that takes any amount is refused, not i
     const body = request.url().endsWith("/command") ? request.postDataJSON() : {};
     if (body.action === "pay") paid.push(body);
   });
-  await page.goto(`${LOCAL}#/practise`);
+  await page.goto(`http://127.0.0.1:${port}/#/practise`);
   await page.locator('[data-k="product-va"]').click();
   await page.locator('[data-k="create"]').click();
   const amount = page.getByLabel("Amount to pay");
@@ -74,4 +79,8 @@ test("a bad amount for a virtual account that takes any amount is refused, not i
   await amount.fill("25.000");
   await page.locator('[data-k="act-pay"]').click();
   await expect.poll(() => paid.map((command) => command.amount)).toEqual(["25000.00"]);
+  await page.unrouteAll({ behavior: "wait" });
+  await page.goto("about:blank");
+  server.closeAllConnections();
+  server.close();
 });

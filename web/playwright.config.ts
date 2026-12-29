@@ -5,6 +5,8 @@ const port = Number(process.env.PORT ?? 47821);
 export const SITE = `http://127.0.0.1:${port}/latih/`;
 export const LOCAL = `http://127.0.0.1:${port + 1}/`;
 export const HOSTED = `http://127.0.0.1:${port + 2}/s/abc/`;
+/** The first port for a test that starts its own server, one for each worker. */
+export const OWN = port + 3;
 
 const PAYMENTS = /(site|negative|library)\.spec\.ts/;
 
