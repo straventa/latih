@@ -63,6 +63,29 @@ final class TokenCacheTest extends TestCase
         self::assertSame('token-2', $cache->get());
     }
 
+    public function testAShortLifeIsRenewedHalfWay(): void
+    {
+        $calls = 0;
+        $before = time();
+        $this->cache(20, $calls)->get();
+        $stored = json_decode(file_get_contents($this->dir . '/token'), true);
+        self::assertEqualsWithDelta($before + 10, $stored['refreshAt'], 2);
+        self::assertSame($stored['refreshAt'] + 10, $stored['expiresAt']);
+    }
+
+    public function testADamagedTokenFileIsFetchedAgain(): void
+    {
+        $calls = 0;
+        $this->cache(900, $calls)->get();
+        $good = file_get_contents($this->dir . '/token');
+        $asText = static fn (string $key): string => json_encode([$key => '9999999999'] + json_decode($good, true));
+        $damaged = ['', 'null', '5', '"text"', '[]', substr($good, 0, -1), $asText('refreshAt'), $asText('expiresAt')];
+        foreach ($damaged as $i => $content) {
+            file_put_contents($this->dir . '/token', $content);
+            self::assertSame('token-' . ($i + 2), $this->cache(900, $calls)->get(), $content);
+        }
+    }
+
     public function testForgetDropsOnlyTheTokenNamed(): void
     {
         $calls = 0;
@@ -76,7 +99,7 @@ final class TokenCacheTest extends TestCase
 
     public function testAnAnswerWithoutATokenIsNotKept(): void
     {
-        foreach ([[], ['accessToken' => 't'], ['accessToken' => '', 'expiresIn' => 9], ['accessToken' => '  ', 'expiresIn' => 9], ['accessToken' => 't', 'expiresIn' => '0']] as $answer) {
+        foreach ([[], ['accessToken' => 't'], ['accessToken' => '', 'expiresIn' => 9], ['accessToken' => '  ', 'expiresIn' => 9], ['accessToken' => 't', 'expiresIn' => '0'], ['accessToken' => 't', 'expiresIn' => -1], ['accessToken' => 't', 'expiresIn' => '9.5'], ['accessToken' => 't', 'expiresIn' => 'soon'], ['accessToken' => 7, 'expiresIn' => 9]] as $answer) {
             try {
                 (new TokenCache(fn () => $answer, $this->dir . '/token', 'client'))->get();
                 self::fail('accepted');
