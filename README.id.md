@@ -157,7 +157,7 @@ Untuk memverifikasi callback, menandatangani request, dan memakai ulang token di
 
 [![security](https://github.com/straventa/latih/actions/workflows/security.yml/badge.svg)](https://github.com/straventa/latih/actions/workflows/security.yml)
 
-Pemindai open source berikut berjalan pada setiap push ke `main`, pada pull request, dan sekali seminggu. Pemindai hanya menemukan masalah yang sudah dikenal, dan belum ada orang luar yang meninjau kodenya.
+Pemindai berikut berjalan pada setiap push ke `main`, pada pull request, dan sekali seminggu. Pemindai hanya menemukan masalah yang sudah dikenal, dan belum ada orang luar yang meninjau kodenya.
 
 | Yang dipindai | Alat |
 |---|---|

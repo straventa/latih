@@ -248,7 +248,7 @@ To verify callbacks, sign requests and reuse tokens in your own app. [Integrate 
 
 [![security](https://github.com/straventa/latih/actions/workflows/security.yml/badge.svg)](https://github.com/straventa/latih/actions/workflows/security.yml)
 
-These open source scanners run on every push to `main`, on pull requests and once a week. Scanners find known problems only, and no outside person has reviewed the code.
+These scanners run on every push to `main`, on pull requests and once a week. Scanners find known problems only, and no outside person has reviewed the code.
 
 | Scanned | Tool |
 |---|---|

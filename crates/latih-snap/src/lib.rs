@@ -5,8 +5,8 @@ mod sign;
 mod token;
 
 pub use latih_core::{
-    Callback, KeyError, KeySlot, Request, Signed, TokenRequest, TokenVerifier, Verified, Verifier,
-    VerifyError,
+    Callback, KeyError, KeySlot, Request, Signed, TokenRequest, TokenVerifier, UnterminatedString,
+    Verified, Verifier, VerifyError,
 };
 pub use reply::{ack, ack_with, reject, single_header, Reason, Reply};
 pub use sign::{

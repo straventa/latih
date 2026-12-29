@@ -91,7 +91,7 @@ function bridge(dir, latih, sent) {
   const done = (async () => {
     const seen = new Set();
     while (!stopped) {
-      for (const name of readdirSync(join(dir, "requests")).filter((n) => n.endsWith(".json") && !seen.has(n)).sort()) {
+      for (const name of readdirSync(join(dir, "requests"), { withFileTypes: true }).filter((f) => f.isFile()).map((f) => f.name).filter((n) => n.endsWith(".json") && !seen.has(n)).sort()) {
         seen.add(name);
         const request = JSON.parse(readFileSync(join(dir, "requests", name), "utf8"));
         const body = Buffer.from(request.body, "base64");
@@ -139,7 +139,9 @@ for (const [index, sdk] of sdks.entries()) {
     t.after(stop);
     const name = `latih-interop-${process.pid}-${index}`;
     const user = ["--user", `${process.getuid()}:${process.getgid()}`];
-    const mounts = ["-v", `${sdkDir}:/sdk:ro`, "-v", `${dir}:/bridge`];
+    const mounts = ["-v", `${sdkDir}:/sdk:ro`, "-v", `${dir}:/bridge`,
+      // Not writable: this process writes there, and would follow a link.
+      "-v", `${join(dir, "responses")}:/bridge/responses:ro`];
     await docker("run", "-d", "--name", name, "--network", "none", "--add-host", "merchants.sbx.midtrans.com:127.0.0.1",
       ...user, ...mounts, images.node, "node", "/sdk/relay.mjs");
     t.after(() => docker("rm", "-f", name));

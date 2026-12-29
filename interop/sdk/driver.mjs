@@ -43,6 +43,8 @@ const drivers = {
     result.token = (await SnapBi.va().getAccessToken()).responseCode;
     // So the token is fetched here, signed by the SDK, and handed to it.
     const time = new Date().toISOString();
+    // The relay is in this container, which has no network, so there is no TLS.
+    // nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request
     const token = await (await fetch(`${relay}/v1.0/access-token/b2b`, {
       method: "POST",
       headers: {

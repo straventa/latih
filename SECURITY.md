@@ -1,6 +1,6 @@
 # Security
 
-Latih is early work. It is a test tool: no money moves, and it must never hold a real key or secret. No outside security review has been done. Open source scanners run in CI, listed under "Security checks" in the [README](README.md#security-checks); they find known problems only.
+Latih is early work. The `latih` command is a test tool: no money moves, and it must never hold a real key or secret. The libraries are for real apps, which keep their own keys. No outside security review has been done. Scanners run in CI, listed under "Security checks" in the [README](README.md#security-checks); they find known problems only.
 
 ## Report a problem in private
 

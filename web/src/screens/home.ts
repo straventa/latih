@@ -111,14 +111,14 @@ export const home: Screen = (main, app) => {
           {},
           h("h1", {}, t("heroTitle")),
           h("p", { className: "lead" }, t("heroLead")),
-          h("p", {}, `${t("heroLibrary")} `,
-            h("a", { href: `${app.root}#/library`, attrs: { "data-app": "" } }, t("librariesSee"))),
         ),
         h("div", { className: "card preview" }, [working()].flat()),
         // After the demo on a narrow screen, so that Pay is on the first one.
         h(
           "div",
           {},
+          h("p", {}, `${t("heroLibrary")} `,
+            h("a", { href: `${app.root}#/library`, attrs: { "data-app": "" } }, t("librariesSee"))),
           h("p", {}, h("a", { className: "button ghost", href: `${app.root}#/practise`, attrs: { "data-app": "", "data-k": "open" } }, t("tryPractise"))),
           h("ul", { className: "trust" }, (["trustNoAccount", "trustTestKeys", "trustOpen"] as Key[]).map((key) => h("li", {}, icon("check"), t(key)))),
         ),

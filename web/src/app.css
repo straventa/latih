@@ -182,6 +182,7 @@ pre.sample { white-space: pre; word-break: normal; overflow-wrap: normal; tab-si
 @media (max-width: 767px) {
   .tools { order: 1; }
   nav { order: 2; width: 100%; }
+  nav a { padding: 0 var(--space-2); font-size: 14px; }
   .segmented button { padding: 0 var(--space-2); font-size: 14px; }
   /* So that Pay is on the first screen. */
   .hero { gap: var(--space-4); padding-top: 0; }

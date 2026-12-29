@@ -1524,7 +1524,7 @@ public class App {
         boolean testRoutes = "1".equals(System.getenv("LATIH_TEST_ROUTES"));
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 3000), 0);
         server.createContext("/", exchange -> {
-            try (exchange) {
+            try {
                 // The raw bytes, with a limit: the signature covers them.
                 byte[] body = exchange.getRequestBody().readNBytes(65_536);
                 String path = exchange.getRequestURI().toString();
@@ -1536,8 +1536,10 @@ public class App {
                     exchange.getResponseHeaders().set("Content-Type", "application/json");
                     exchange.sendResponseHeaders(200, made.length);
                     exchange.getResponseBody().write(made);
+                    exchange.close();
                 } else {
                     exchange.sendResponseHeaders(404, -1);
+                    exchange.close();
                 }
             } catch (Exception e) {
                 System.err.println(e.getMessage());
@@ -1601,13 +1603,13 @@ sh try.sh
 
 ### PHP
 
-`php/index.php`:
+`php/public/index.php`:
 
 ```php
 <?php
 
-require __DIR__ . '/qris.php';
-require __DIR__ . '/payments.php';
+require __DIR__ . '/../qris.php';
+require __DIR__ . '/../payments.php';
 
 use Straventa\LatihSnap\{Reason, Response, Verifier};
 
@@ -1657,7 +1659,7 @@ function testRoute(string $path, array $asked): array|object
 Server bawaan PHP hanya untuk tes. Ia perlu beberapa worker, karena `latih check` mengirim callback bersamaan:
 
 ```sh
-PHP_CLI_SERVER_WORKERS=6 php -S 127.0.0.1:3000 php/index.php
+PHP_CLI_SERVER_WORKERS=6 php -S 127.0.0.1:3000 -t php/public php/public/index.php
 ```
 
 ```sh
@@ -1796,6 +1798,7 @@ sh try.sh
 
 - `LATIH_TEST_ROUTES` tidak diisi di production, dan `/latih/create` menjawab 404 di sana.
 - Kunci, client ID, secret, dan alamat berasal dari penyedia Anda.
+- Untuk PHP, web server hanya menyajikan `public/`. File token, database, dan kode Anda ada di luarnya, seperti di contoh.
 - Pesanan ada di database Anda, dengan unique key pada referensi penyedia.
 - Ada yang menanyakan pesanan yang belum dibayar, untuk callback yang tidak pernah datang.
 - Sandbox milik penyedia Anda juga sudah diuji. Lulus di sini bukan sertifikasi.

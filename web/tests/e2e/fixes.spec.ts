@@ -104,14 +104,17 @@ for (const [name, url] of [["checker", `${SITE}#/check`], ["home", SITE], ["prac
   });
 }
 
-test("Pay is on the first screen of a phone", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(SITE);
-  const pay = page.getByRole("button", { name: "Pay", exact: true });
-  await expect(pay).toBeVisible();
-  const box = (await pay.boundingBox())!;
-  expect(box.y + box.height).toBeLessThanOrEqual(844);
-});
+for (const [language, name, width, height] of [["en", "Pay", 390, 844], ["en", "Pay", 375, 667], ["en", "Pay", 360, 740], ["id", "Bayar", 360, 740]] as const) {
+  test(`Pay is on the first screen of a phone: ${language}, ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(SITE);
+    await page.locator(`[data-k="language-${language}"]`).click();
+    const pay = page.getByRole("button", { name, exact: true });
+    await expect(pay).toBeVisible();
+    const box = (await pay.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(height);
+  });
+}
 
 test("the home demo says what happened and offers a forged callback", async ({ page }) => {
   await page.goto(SITE);

@@ -1564,7 +1564,7 @@ public class App {
         boolean testRoutes = "1".equals(System.getenv("LATIH_TEST_ROUTES"));
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 3000), 0);
         server.createContext("/", exchange -> {
-            try (exchange) {
+            try {
                 // The raw bytes, with a limit: the signature covers them.
                 byte[] body = exchange.getRequestBody().readNBytes(65_536);
                 String path = exchange.getRequestURI().toString();
@@ -1576,8 +1576,10 @@ public class App {
                     exchange.getResponseHeaders().set("Content-Type", "application/json");
                     exchange.sendResponseHeaders(200, made.length);
                     exchange.getResponseBody().write(made);
+                    exchange.close();
                 } else {
                     exchange.sendResponseHeaders(404, -1);
+                    exchange.close();
                 }
             } catch (Exception e) {
                 System.err.println(e.getMessage());
@@ -1645,14 +1647,14 @@ sh try.sh
 
 ### PHP
 
-`php/index.php`:
+`php/public/index.php`:
 
-<!-- doc: file php/index.php -->
+<!-- doc: file php/public/index.php -->
 ```php
 <?php
 
-require __DIR__ . '/qris.php';
-require __DIR__ . '/payments.php';
+require __DIR__ . '/../qris.php';
+require __DIR__ . '/../payments.php';
 
 use Straventa\LatihSnap\{Reason, Response, Verifier};
 
@@ -1703,7 +1705,7 @@ PHP's built-in server is for tests only. It needs several workers, as `latih che
 
 <!-- doc: background http://127.0.0.1:3000 -->
 ```sh
-PHP_CLI_SERVER_WORKERS=6 php -S 127.0.0.1:3000 php/index.php
+PHP_CLI_SERVER_WORKERS=6 php -S 127.0.0.1:3000 -t php/public php/public/index.php
 ```
 
 ```sh
@@ -1850,6 +1852,7 @@ sh try.sh
 
 - `LATIH_TEST_ROUTES` is not set in production, and `/latih/create` answers 404 there.
 - The keys, the client ID, the secret and the address come from your provider.
+- With PHP, the web server serves only `public/`. The token file, the database and your code are outside it, as in the sample.
 - Orders are in your database, with a unique key on the provider's reference.
 - Something queries unpaid orders, for a callback that never came.
 - Your provider's own sandbox has been tested too. Passing here is not a certification.

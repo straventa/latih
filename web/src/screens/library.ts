@@ -14,7 +14,6 @@ const README: Record<Language, string> = {
   Go: "go",
   Java: "java",
   PHP: "php",
-  // latih-snap has no page of its own in release 0.2.0; this is what it is built on.
   Rust: "crates/latih-snap",
 };
 
@@ -30,8 +29,8 @@ export const library: Screen = (main, app) => {
     draw();
   }
 
-  function sample(block: Block, key: string): HTMLElement {
-    const name = block.file ?? t("commands");
+  function sample(block: Block, key: string, number: string): HTMLElement {
+    const name = block.file ?? `${t("commands")} ${number}`;
     const box = code(name, key, block.code);
     box.classList.add("sample");
     return h(
@@ -66,7 +65,7 @@ export const library: Screen = (main, app) => {
             { className: "band" },
             h("h2", {}, `${i + 1}. ${titles[currentLanguage()][i].title}`),
             h("p", {}, t(ABOUT[i])),
-            [...step.common, ...(step.by[language] ?? [])].map((block, n) => sample(block, `${language}-${i}-${n}`)),
+            [...step.common, ...(step.by[language] ?? [])].map((block, n) => sample(block, `${language}-${i}-${n}`, `${i + 1}.${n + 1}`)),
           ),
         ),
         h(
