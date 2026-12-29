@@ -229,14 +229,14 @@ Run `scripts/build-web.sh` before `docker build` to have the page in the image. 
 <!-- doc: part -->
 ## Libraries
 
-To verify callbacks, sign requests and reuse tokens in your own app. Java is not on Maven Central yet: its README says how to use it from a clone.
+To verify callbacks, sign requests and reuse tokens in your own app.
 
 | Language | Install | Example app |
 |---|---|---|
 | Rust (verify and sign only) | `cargo add latih-core` ([README](crates/latih-core/README.md)) | none |
 | Node 20 or newer | `npm install latih-snap` ([README](node/README.md)) | QRIS and virtual account |
 | Go 1.26 or newer | `go get github.com/straventa/latih/go` ([README](go/README.md)) | QRIS and e-wallet |
-| Java 11 or newer | from a clone ([README](java/README.md)) | QRIS and e-wallet (Java 17) |
+| Java 11 or newer | `io.github.straventa:latih-snap:0.2.0` on Maven Central ([README](java/README.md)) | QRIS and e-wallet (Java 17) |
 | PHP 8.2 or newer | `composer require straventa/latih-snap` ([README](php/README.md)) | QRIS and virtual account |
 
 ## Limits

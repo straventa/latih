@@ -6,15 +6,6 @@ Unofficial, not related to ASPI or any bank. No provider or bank has checked it.
 
 ## Install
 
-It is not on Maven Central yet. Put it in your local Maven repository from a clone:
-
-```sh
-git clone --branch v0.2.0 https://github.com/straventa/latih
-cd latih/java && mvn install -DskipTests
-```
-
-Then add the dependency:
-
 ```xml
 <dependency>
   <groupId>io.github.straventa</groupId>
@@ -22,6 +13,8 @@ Then add the dependency:
   <version>0.2.0</version>
 </dependency>
 ```
+
+With Gradle: `implementation("io.github.straventa:latih-snap:0.2.0")`.
 
 ## A callback handler
 
