@@ -214,7 +214,7 @@ export function redraw(root: HTMLElement, ...parts: Child[]): void {
   // The control is gone, as after Pay: the heading of its part of the screen.
   const heading =
     (region ? root.querySelector<HTMLElement>(`[data-region="${region}"] :is(h2, h3)`) : null) ??
-    root.querySelector<HTMLElement>("h1");
+    document.querySelector<HTMLElement>("h1");
   if (heading) {
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });

@@ -161,6 +161,7 @@ mark { background: var(--danger-50); color: var(--danger-ink); text-decoration: 
 .entry-title { display: flex; flex-direction: column; flex: 1; min-width: 0; text-align: left; }
 
 /* Home */
+/* The demo has its full height from the start, so that the page does not move when it comes. */
 .hero { display: grid; gap: var(--space-6); grid-template-columns: minmax(0, 1fr); padding: var(--space-5) 0; }
 .hero > div:first-child, .hero > div:last-child:not(.preview) { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); }
 .hero h1 { font-size: 40px; line-height: 1.08; letter-spacing: var(--display-track); }
@@ -192,12 +193,16 @@ pre.sample { white-space: pre; word-break: normal; overflow-wrap: normal; tab-si
   .hero .phone { padding-top: var(--space-3); gap: var(--space-2); }
   .hero .phone .qr { width: 128px; }
   .hero .phone .qr + .mono { display: none; }
+  .preview { min-height: 386px; }
+  .preview:lang(id) { min-height: 407px; }
 }
 @media (min-width: 768px) {
   main, .bar { padding-left: var(--space-6); padding-right: var(--space-6); }
   .card { padding: var(--space-5); }
   .hero { grid-template-columns: minmax(0, 1fr) minmax(0, 380px); column-gap: var(--space-6); row-gap: var(--space-4); }
   .hero > div:first-child { grid-column: 1; grid-row: 1; align-self: end; }
+  .preview { min-height: 547px; }
+  .preview:lang(id) { min-height: 568px; }
   .hero > .preview { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
   .hero > div:last-child { grid-column: 1; grid-row: 2; align-self: start; }
 }

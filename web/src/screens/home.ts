@@ -36,6 +36,7 @@ export const home: Screen = (main, app) => {
   let reference = "";
   let failed = false;
   let stopped = false;
+  const preview = h("div", { className: "card preview" });
   const state: Live = live(app, draw);
 
   async function start(): Promise<void> {
@@ -100,58 +101,59 @@ export const home: Screen = (main, app) => {
 
   const list = (keys: Key[]) => h("ul", { className: "plain" }, keys.map((key) => h("li", {}, t(key))));
 
+  // Only the demo is drawn again: a link pressed at that moment still works.
   function draw(): void {
-    redraw(
-      main,
-      h(
-        "section",
-        { className: "hero" },
-        h(
-          "div",
-          {},
-          h("h1", {}, t("heroTitle")),
-          h("p", { className: "lead" }, t("heroLead")),
-        ),
-        h("div", { className: "card preview" }, [working()].flat()),
-        // After the demo on a narrow screen, so that Pay is on the first one.
-        h(
-          "div",
-          {},
-          h("p", {}, `${t("heroLibrary")} `,
-            h("a", { href: `${app.root}#/library`, attrs: { "data-app": "" } }, t("librariesSee"))),
-          h("p", {}, h("a", { className: "button ghost", href: `${app.root}#/practise`, attrs: { "data-app": "", "data-k": "open" } }, t("tryPractise"))),
-          h("ul", { className: "trust" }, (["trustNoAccount", "trustTestKeys", "trustOpen"] as Key[]).map((key) => h("li", {}, icon("check"), t(key)))),
-        ),
-      ),
-      h("section", { className: "band" }, h("h2", {}, t("doesTitle")), list(DOES)),
-      h(
-        "section",
-        { className: "band" },
-        h("h2", {}, t("installTitle")),
-        h("h3", {}, t("installDownload")),
-        h("p", {}, t("installNote")),
-        code(t("installTitle"), "install", INSTALL),
-        h("h3", {}, t("installCargo")),
-        h("p", {}, t("installCargoNote")),
-        code(t("installCargo"), "cargo", INSTALL_CARGO),
-        h("p", {}, h("a", { href: REPOSITORY, attrs: { "data-k": "source" } }, t("sourceCode"))),
-        h("h3", {}, t("installFirst")),
-        h("p", {}, t("installThen")),
-        code(t("installTitle"), "first", "latih init\nlatih up"),
-      ),
-      h(
-        "section",
-        { className: "band" },
-        h("h2", {}, t("librariesTitle")),
-        h("p", {}, t("librariesNote")),
-        LIBRARIES.flatMap(([language, line]) => [h("h3", {}, language), code(language, `library-${language}`, line)]),
-        h("p", {}, h("a", { href: `${app.root}#/library`, attrs: { "data-app": "", "data-k": "library" } }, t("librariesSee"))),
-      ),
-      h("section", { className: "band" }, h("h2", {}, t("notTitle")), list(NOT)),
-    );
+    redraw(preview, ...[working()].flat());
   }
 
   draw();
+  main.append(
+    h(
+      "section",
+      { className: "hero" },
+      h(
+        "div",
+        {},
+        h("h1", {}, t("heroTitle")),
+        h("p", { className: "lead" }, t("heroLead")),
+      ),
+      preview,
+      // After the demo on a narrow screen, so that Pay is on the first one.
+      h(
+        "div",
+        {},
+        h("p", {}, `${t("heroLibrary")} `,
+          h("a", { href: `${app.root}#/library`, attrs: { "data-app": "" } }, t("librariesSee"))),
+        h("p", {}, h("a", { className: "button ghost", href: `${app.root}#/practise`, attrs: { "data-app": "", "data-k": "open" } }, t("tryPractise"))),
+        h("ul", { className: "trust" }, (["trustNoAccount", "trustTestKeys", "trustOpen"] as Key[]).map((key) => h("li", {}, icon("check"), t(key)))),
+      ),
+    ),
+    h("section", { className: "band" }, h("h2", {}, t("doesTitle")), list(DOES)),
+    h(
+      "section",
+      { className: "band" },
+      h("h2", {}, t("installTitle")),
+      h("h3", {}, t("installDownload")),
+      h("p", {}, t("installNote")),
+      code(t("installTitle"), "install", INSTALL),
+      h("h3", {}, t("installCargo")),
+      h("p", {}, t("installCargoNote")),
+      code(t("installCargo"), "cargo", INSTALL_CARGO),
+      h("p", {}, h("a", { href: REPOSITORY, attrs: { "data-k": "source" } }, t("sourceCode"))),
+      h("h3", {}, t("installFirst")),
+      h("p", {}, t("installThen")),
+      code(t("installTitle"), "first", "latih init\nlatih up"),
+    ),
+    h(
+      "section",
+      { className: "band" },
+      h("h2", {}, t("librariesTitle")),
+      h("p", {}, t("librariesNote")),
+      LIBRARIES.flatMap(([language, line]) => [h("h3", {}, language), code(language, `library-${language}`, line)]),
+      h("p", {}, h("a", { href: `${app.root}#/library`, attrs: { "data-app": "", "data-k": "library" } }, t("librariesSee"))),
+    ),
+    h("section", { className: "band" }, h("h2", {}, t("notTitle")), list(NOT)),
+  );
   void start();
   return () => {
     stopped = true;

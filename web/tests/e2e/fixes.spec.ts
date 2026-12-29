@@ -116,6 +116,28 @@ for (const [language, name, width, height] of [["en", "Pay", 390, 844], ["en", "
   });
 }
 
+for (const width of [360, 1280]) {
+  for (const [language, link] of [["en", "How to use the library"], ["id", "Cara memakai library"]]) {
+    test(`a link pressed while the home demo loads still works: ${language}, ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      let load = () => {};
+      const loading = new Promise<void>((done) => (load = done));
+      await page.route("**/*.wasm", async (route) => {
+        await loading;
+        await route.continue();
+      });
+      await page.goto(SITE);
+      await page.locator(`[data-k="language-${language}"]`).click();
+      await page.locator(".hero").getByRole("link", { name: link }).hover();
+      await page.mouse.down();
+      load();
+      await expect(page.locator(".phone")).toBeVisible();
+      await page.mouse.up();
+      await expect(page).toHaveURL(`${SITE}#/library`);
+    });
+  }
+}
+
 test("the home demo says what happened and offers a forged callback", async ({ page }) => {
   await page.goto(SITE);
   await press(page, "Pay");
