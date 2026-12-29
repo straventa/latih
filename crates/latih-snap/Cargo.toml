@@ -1,0 +1,26 @@
+[package]
+name = "latih-snap"
+description = "SNAP BI for Rust apps: verify callbacks, answer them, sign requests, reuse access tokens."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+# The tests read `spec/` of the repository, so they are not published.
+include = ["/src", "/README.md", "/LICENSE"]
+
+[dependencies]
+latih-core = { path = "../latih-core", version = "0.2.0", features = ["getrandom"] }
+serde_json = "1"
+
+[dev-dependencies]
+serde = { version = "1", features = ["derive"] }
+tiny_http = "0.12"
+tokio = { version = "1.55.0", features = ["macros", "rt-multi-thread", "time"] }
+
+[[example]]
+name = "app"
+# `cargo test` runs the tests inside the example too.
+test = true
