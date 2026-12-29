@@ -1179,7 +1179,7 @@ At least one of the three `original` IDs is needed (A35).
 | `originalExternalId` | String | 32 | O |
 | `serviceCode` | String | 2 | M |
 | `transactionDate` | String | 25 | O |
-| `amount` | Money | - | M |
+| `amount` | Money | - | O, Latih always sends it |
 | `beneficiaryAccountNo` | String | 34 | M |
 | `beneficiaryBankCode` | String | 11 | O |
 | `currency` | String | 3 | O |

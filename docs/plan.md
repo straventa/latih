@@ -42,7 +42,7 @@ The parts and how they share one simulator are in [design.md](design.md).
 
 | Order | Language | Package |
 |---|---|---|
-| 1 | Rust | `latih-core` |
+| 1 | Rust | `latih-snap`, on top of `latih-core` |
 | 2 | Node and TypeScript | `latih-snap` |
 | 3 | Go | `github.com/<owner>/latih/go` |
 | 4 | Java 11+ | `latih-snap` on Maven Central |
@@ -51,7 +51,7 @@ The parts and how they share one simulator are in [design.md](design.md).
 
 PHP is included because it has the most public SNAP code of any language found.
 
-The Rust library verifies and signs only. Every other library has the same operations: `verify`, `verifyTokenRequest`, `signTokenRequest`, `signTransaction`, `ack`, `reject`, `TokenCache`, `stringToSign`, and a test helper that builds a signed callback.
+Every library has the same operations: `verify`, `verifyTokenRequest`, `signTokenRequest`, `signTransaction`, `ack`, `reject`, `TokenCache`, `stringToSign`, and a test helper that builds a signed callback.
 
 A Node handler, with the checks people forget:
 

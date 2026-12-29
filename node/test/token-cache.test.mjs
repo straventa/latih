@@ -52,7 +52,7 @@ test("a failed request fails its callers, and the next call asks again", async (
   const waiting = [cache.get(), cache.get()];
   calls[0].reject(new Error("offline"));
   for (const one of waiting) await assert.rejects(one, /offline/);
-  for (const [token, expiresIn] of [["", "900"], [" \t", "900"], ["a", "0"], ["a", "soon"], [7, "900"]]) {
+  for (const [token, expiresIn] of [["", "900"], [" \t", "900"], ["a", "0"], ["a", "soon"], ["a", "Infinity"], [7, "900"]]) {
     const bad = cache.get();
     answer(token, expiresIn);
     await assert.rejects(bad, { code: "bad-token-response" });

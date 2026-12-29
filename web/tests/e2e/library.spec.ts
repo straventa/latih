@@ -61,7 +61,7 @@ test("each tab shows the code of the guide for its language", async ({ page }) =
     const code = await samples(page).allTextContents();
     expect(code).toEqual(expected(language));
     expect(code.join("\n")).toContain(INSTALL[language]);
-    const readme = language === "Rust" ? "crates/latih-core" : language.toLowerCase();
+    const readme = language === "Rust" ? "crates/latih-snap" : language.toLowerCase();
     await expect(page.getByRole("link", { name: `Package README: ${language}` })).toHaveAttribute(
       "href", `https://github.com/straventa/latih/blob/main/${readme}/README.md`);
   }

@@ -44,7 +44,7 @@ export class TokenCache {
     const reply = await this.#fetchToken();
     const life = Number(reply?.expiresIn);
     const value = reply?.accessToken;
-    if (typeof value !== "string" || !value.trim() || !(life > 0)) {
+    if (typeof value !== "string" || !value.trim() || !(life > 0 && Number.isFinite(life))) {
       throw new LatihError("bad-token-response");
     }
     const early = Math.min(EARLY_SECONDS, life / 2);

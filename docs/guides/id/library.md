@@ -1800,4 +1800,4 @@ sh try.sh
 - Ada yang menanyakan pesanan yang belum dibayar, untuk callback yang tidak pernah datang.
 - Sandbox milik penyedia Anda juga sudah diuji. Lulus di sini bukan sertifikasi.
 
-Setiap library punya penjelasan lebih lanjut: [Node](../../../node/README.md), [Go](../../../go/README.md), [Java](../../../java/README.md), [PHP](../../../php/README.md), [core Rust](../../../crates/latih-core/README.md). Kalau ada pemeriksaan yang gagal, lihat [Memperbaiki pemeriksaan yang gagal](fix-failed-checks.md).
+Setiap library punya penjelasan lebih lanjut: [Node](../../../node/README.md), [Go](../../../go/README.md), [Java](../../../java/README.md), [PHP](../../../php/README.md), [Rust](../../../crates/latih-snap/README.md). Kalau ada pemeriksaan yang gagal, lihat [Memperbaiki pemeriksaan yang gagal](fix-failed-checks.md).

@@ -238,7 +238,7 @@ To verify callbacks, sign requests and reuse tokens in your own app. [Integrate 
 
 | Language | Install | Example app |
 |---|---|---|
-| Rust 1.88 or newer | `cargo add latih-snap --git https://github.com/straventa/latih`, not in release 0.2.0 ([guide](docs/guides/library.md)). Verify and sign only: `cargo add latih-core` ([README](crates/latih-core/README.md)) | QRIS, in the guide |
+| Rust 1.88 or newer | `cargo add latih-snap --git https://github.com/straventa/latih`, not in release 0.2.0 ([README](crates/latih-snap/README.md)) | QRIS and e-wallet |
 | Node 20 or newer | `npm install latih-snap` ([README](node/README.md)) | QRIS and virtual account |
 | Go 1.26 or newer | `go get github.com/straventa/latih/go` ([README](go/README.md)) | QRIS and e-wallet |
 | Java 11 or newer | `io.github.straventa:latih-snap:0.2.0` on Maven Central ([README](java/README.md)) | QRIS and e-wallet (Java 17) |
@@ -272,7 +272,7 @@ The settings, with the level at which each one fails the build and what it leave
 
 ## More
 
-Callbacks shaped after a provider's public documents, unofficially: [docs/providers.md](docs/providers.md).
+Callbacks shaped after a provider's public documents, unofficially: [docs/providers.md](docs/providers.md). Tests against a second mock provider and the providers' own SDKs: [docs/interop.md](docs/interop.md).
 
 [docs/plan.md](docs/plan.md), [docs/design.md](docs/design.md), [docs/contracts.md](docs/contracts.md), [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md).
 

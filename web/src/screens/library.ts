@@ -15,7 +15,7 @@ const README: Record<Language, string> = {
   Java: "java",
   PHP: "php",
   // latih-snap has no page of its own in release 0.2.0; this is what it is built on.
-  Rust: "crates/latih-core",
+  Rust: "crates/latih-snap",
 };
 
 export const library: Screen = (main, app) => {

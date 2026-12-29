@@ -32,6 +32,7 @@ Halaman ini adalah ringkasan. Penjelasan lengkapnya ada di [README berbahasa Ing
 - [Menjalankan `latih check` di GitHub Actions](docs/guides/id/github-actions.md)
 - [Memperbaiki pemeriksaan yang gagal](docs/guides/id/fix-failed-checks.md)
 - [Callback per penyedia, tidak resmi](docs/providers.id.md)
+- [Uji dengan mock kedua dan SDK penyedia](docs/interop.id.md)
 
 ## Memasang
 

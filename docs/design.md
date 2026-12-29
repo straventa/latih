@@ -6,6 +6,7 @@ How the parts of Latih fit together. The product and its order are in [plan.md](
 
 ```
 crates/latih-core/      signatures, callback verifier, explain
+crates/latih-snap/      the library for Rust apps: signing, replies, token reuse
 crates/latih-sandbox/   the simulated provider, as a plain state machine
 crates/latih/           the command: init, check, explain, up
 crates/latih-wasm/      the core and the simulator for JavaScript
@@ -13,13 +14,14 @@ web/                    the screens, built once for all three places
 node/ go/ java/ php/    the libraries, each with an example app
 examples/node-receiver/ the app of the walkthrough in the README
 worker/                 the hosted sandbox (Cloudflare Worker)
+interop/                a second mock provider and the providers' SDKs, as tests
 spec/vectors.json       signature test cases for every language
 spec/replies.json       the answer that refuses a callback, for the libraries that send one
 ```
 
 | Place | Runs the simulator in | Reaches the developer's app |
 |---|---|---|
-| Public demo (for GitHub Pages, not deployed yet) | the browser | no; offers the callback as a `curl` command |
+| Public demo, on GitHub Pages | the browser | no; offers the callback as a `curl` command |
 | `latih up` | the command, on 127.0.0.1:8520 | yes, on this computer |
 | Hosted sandbox (not deployed yet) | a Durable Object for each session | yes, at a public address the developer has proved is theirs |
 

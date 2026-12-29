@@ -1854,4 +1854,4 @@ sh try.sh
 - Something queries unpaid orders, for a callback that never came.
 - Your provider's own sandbox has been tested too. Passing here is not a certification.
 
-Each library has more: [Node](../../node/README.md), [Go](../../go/README.md), [Java](../../java/README.md), [PHP](../../php/README.md), [Rust core](../../crates/latih-core/README.md). If a check fails, see [Fix a failed check](fix-failed-checks.md).
+Each library has more: [Node](../../node/README.md), [Go](../../go/README.md), [Java](../../java/README.md), [PHP](../../php/README.md), [Rust](../../crates/latih-snap/README.md). If a check fails, see [Fix a failed check](fix-failed-checks.md).

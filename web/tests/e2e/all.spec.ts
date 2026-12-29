@@ -287,6 +287,7 @@ for (const [build, url, scheme] of [["local", LOCAL, "http"], ["hosted", HOSTED,
 test("the header lines up with the content, and Create with its field", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${SITE}#/practise`);
+  await expect(page.locator('[data-k="create"]')).toBeVisible();
   const box = async (selector: string) => (await page.locator(selector).first().boundingBox())!;
   expect((await box(".brand")).x).toBe((await box("main h1")).x);
   expect((await box('[data-k="create"]')).y).toBe((await box('[data-k="amount"]')).y);
